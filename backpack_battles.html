@@ -1,0 +1,3165 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>背包戰爭 Backpack Battles — 策略收納自走棋</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-wood: #1c1510;
+      --panel-wood: #281e17;
+      --leather-dark: #16100c;
+      --leather-slot: #2f231a;
+      --gold-accent: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Noto Sans TC', sans-serif;
+      background: radial-gradient(circle at 50% 10%, #34261c 0%, #17110c 85%);
+      color: #f3e8d8;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-fantasy {
+      font-family: 'Cinzel', 'Noto Sans TC', serif;
+    }
+
+    /* Tactile leather & wood textures */
+    .wood-panel {
+      background: linear-gradient(180deg, rgba(48, 36, 27, 0.96) 0%, rgba(31, 23, 17, 0.98) 100%);
+      border: 2px solid #5c4330;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 224, 178, 0.12);
+    }
+
+    .backpack-frame {
+      background: linear-gradient(145deg, #271b13, #19110b);
+      border: 3px solid #6e4e34;
+      box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.85), 0 10px 25px rgba(0, 0, 0, 0.6);
+      position: relative;
+    }
+
+    .storage-box-frame {
+      background: linear-gradient(180deg, rgba(22, 16, 12, 0.92) 0%, rgba(16, 11, 8, 0.96) 100%);
+      border: 2px dashed #78553a;
+      box-shadow: inset 0 4px 16px rgba(0, 0, 0, 0.75);
+      transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .storage-box-frame.storage-hover-active {
+      border-color: #fbbf24;
+      border-style: solid;
+      background: rgba(69, 45, 22, 0.45);
+      box-shadow: inset 0 0 18px rgba(251, 191, 36, 0.25), 0 0 12px rgba(251, 191, 36, 0.2);
+    }
+
+    .grid-cell {
+      width: 52px;
+      height: 52px;
+      border-radius: 8px;
+      transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.1s ease;
+      position: relative;
+    }
+
+    @media (max-width: 640px) {
+      .grid-cell {
+        width: 40px;
+        height: 40px;
+      }
+    }
+
+    .cell-locked {
+      background: rgba(14, 10, 7, 0.65);
+      border: 1px dashed rgba(120, 90, 65, 0.25);
+    }
+
+    .cell-unlocked {
+      background: radial-gradient(circle at center, #3b2b20 0%, #2a1e15 100%);
+      border: 1.5px solid #6b4c35;
+      box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.6);
+    }
+
+    .cell-bag-fanny {
+      background: radial-gradient(circle at center, #2d3b36 0%, #1e2925 100%);
+      border: 1.5px solid #4d8a75;
+      box-shadow: inset 0 0 8px rgba(77, 138, 117, 0.35);
+    }
+
+    .cell-bag-stamina {
+      background: radial-gradient(circle at center, #3b3522 0%, #292416 100%);
+      border: 1.5px solid #a18838;
+      box-shadow: inset 0 0 8px rgba(217, 179, 60, 0.35);
+    }
+
+    .cell-valid-drop {
+      background: rgba(34, 197, 94, 0.35) !important;
+      border-color: #4ade80 !important;
+      box-shadow: 0 0 12px rgba(74, 222, 128, 0.5) !important;
+    }
+
+    .cell-invalid-drop {
+      background: rgba(239, 68, 68, 0.35) !important;
+      border-color: #f87171 !important;
+    }
+
+    /* Star Slot Indicator */
+    .star-highlight {
+      position: absolute;
+      inset: 2px;
+      border: 2px dashed #facc15;
+      border-radius: 7px;
+      background: rgba(250, 204, 21, 0.14);
+      pointer-events: none;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: pulseStar 1.1s infinite ease-in-out;
+    }
+
+    .star-highlight.active-synergy {
+      border-style: solid;
+      background: rgba(250, 204, 21, 0.28);
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.65);
+    }
+
+    @keyframes pulseStar {
+      0%, 100% { transform: scale(0.96); opacity: 0.85; }
+      50% { transform: scale(1.02); opacity: 1; }
+    }
+
+    /* Item Card / Polyomino Piece */
+    .placed-item {
+      position: absolute;
+      z-index: 15;
+      border-radius: 10px;
+      cursor: grab;
+      transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .placed-item:hover {
+      z-index: 22;
+      filter: brightness(1.1);
+    }
+
+    .placed-item.trigger-pulse {
+      animation: itemTrigger 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes itemTrigger {
+      0% { transform: scale(1); filter: brightness(1); }
+      40% { transform: scale(1.14); filter: brightness(1.45) drop-shadow(0 0 12px #fbbf24); }
+      100% { transform: scale(1); filter: brightness(1); }
+    }
+
+    /* Rarity Styling */
+    .rarity-common {
+      background: linear-gradient(135deg, rgba(71, 63, 57, 0.92), rgba(45, 39, 35, 0.95));
+      border: 2px solid #9ca3af;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    }
+    .rarity-uncommon {
+      background: linear-gradient(135deg, rgba(28, 72, 52, 0.92), rgba(18, 46, 33, 0.95));
+      border: 2px solid #34d399;
+      box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+    }
+    .rarity-rare {
+      background: linear-gradient(135deg, rgba(30, 58, 110, 0.92), rgba(20, 38, 75, 0.95));
+      border: 2px solid #60a5fa;
+      box-shadow: 0 4px 14px rgba(59, 130, 246, 0.32);
+    }
+    .rarity-epic {
+      background: linear-gradient(135deg, rgba(88, 38, 118, 0.92), rgba(54, 22, 74, 0.95));
+      border: 2px solid #c084fc;
+      box-shadow: 0 4px 16px rgba(168, 85, 247, 0.4);
+    }
+
+    /* Floating Combat Numbers & Projectiles */
+    .floating-number {
+      position: fixed;
+      pointer-events: none;
+      font-weight: 900;
+      font-size: 1.15rem;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0,0,0,0.8);
+      z-index: 90;
+      animation: floatUp 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes floatUp {
+      0% { opacity: 0; transform: translate(-50%, 6px) scale(0.75); }
+      20% { opacity: 1; transform: translate(-50%, -8px) scale(1.15); }
+      100% { opacity: 0; transform: translate(-50%, -44px) scale(0.95); }
+    }
+
+    .projectile-fx {
+      position: fixed;
+      pointer-events: none;
+      z-index: 85;
+      font-size: 1.6rem;
+      filter: drop-shadow(0 0 8px rgba(251, 191, 36, 0.9));
+      transition: transform 0.35s cubic-bezier(0.25, 0.9, 0.35, 1), opacity 0.35s ease;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1a130e;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #5c4330;
+      border-radius: 999px;
+    }
+
+    .btn-fantasy {
+      background: linear-gradient(180deg, #d97706 0%, #92400e 100%);
+      border: 1.5px solid #fbbf24;
+      box-shadow: 0 4px 0 #5c2807, 0 6px 14px rgba(0,0,0,0.5);
+      transition: all 0.1s ease;
+    }
+    .btn-fantasy:hover:not(:disabled) {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+    .btn-fantasy:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #5c2807;
+    }
+    .btn-fantasy:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-battle {
+      background: linear-gradient(180deg, #dc2626 0%, #7f1d1d 100%);
+      border: 1.5px solid #fca5a5;
+      box-shadow: 0 4px 0 #450a0a, 0 8px 18px rgba(220, 38, 38, 0.4);
+    }
+    .btn-battle:hover:not(:disabled) {
+      filter: brightness(1.12);
+      transform: translateY(-1px);
+    }
+    .btn-battle:active:not(:disabled) {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 #450a0a;
+    }
+  </style>
+</head>
+<body class="p-2 sm:p-4 flex flex-col items-center">
+
+  <!-- TOP HEADER BAR -->
+  <header class="w-full max-w-7xl wood-panel rounded-2xl px-4 py-3 mb-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-amber-600/30 border border-amber-400/60 flex items-center justify-center text-2xl shadow-inner">
+        🎒
+      </div>
+      <div>
+        <h1 class="font-fantasy text-xl sm:text-2xl font-black tracking-wide text-amber-300 drop-shadow">
+          背包戰爭 <span class="text-xs sm:text-sm font-normal text-amber-200/70 ml-1">BACKPACK BATTLES</span>
+        </h1>
+        <p class="text-xs text-stone-300">購買裝備、擴充格位、擺放星位觸發連鎖自走對決！</p>
+      </div>
+    </div>
+
+    <!-- Player Run Status -->
+    <div class="flex flex-wrap items-center gap-2 sm:gap-4">
+      <div class="bg-stone-900/80 border border-amber-700/50 rounded-xl px-3 py-1.5 flex items-center gap-2">
+        <span class="text-xs text-stone-400">回合</span>
+        <span id="ui-round" class="font-black text-amber-300 text-base">1 / 10</span>
+      </div>
+
+      <div class="bg-stone-900/80 border border-amber-700/50 rounded-xl px-3 py-1.5 flex items-center gap-1.5" title="生命值（歸零則結束本局）">
+        <span class="text-xs text-stone-400 mr-1">生命</span>
+        <span id="ui-hearts" class="text-sm tracking-tighter">❤️❤️❤️❤️❤️</span>
+      </div>
+
+      <div class="bg-stone-900/80 border border-amber-500/60 rounded-xl px-3.5 py-1.5 flex items-center gap-2 shadow-inner">
+        <span class="text-lg">🪙</span>
+        <span id="ui-gold" class="font-black text-amber-400 text-lg">12</span>
+        <span class="text-xs text-amber-200/70">金幣</span>
+      </div>
+
+      <div class="bg-stone-900/80 border border-emerald-700/50 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+        <span class="text-xs text-stone-400">勝場</span>
+        <span id="ui-wins" class="font-black text-emerald-400 text-base">0</span>
+      </div>
+
+      <button onclick="openCompendiumQuick()" class="px-3 py-1.5 rounded-xl bg-amber-900/50 hover:bg-amber-800/70 border border-amber-500/50 text-xs font-bold text-amber-200 flex items-center gap-1 transition" title="查看全部 21 種道具與星位圖鑑">
+        📚 全物品圖鑑
+      </button>
+
+      <button id="btn-mute" onclick="toggleMute()" class="p-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-lg transition" title="音效開關">
+        🔊
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN GAME ARENA -->
+  <main class="w-full max-w-7xl grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- LEFT: PLAYER BACKPACK & CONTROLS (7 cols on lg) -->
+    <section class="lg:col-span-7 wood-panel rounded-2xl p-3 sm:p-4 flex flex-col items-center">
+      <!-- Player Combat Status Bar -->
+      <div class="w-full flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-stone-700/70">
+        <div class="flex items-center gap-2">
+          <span class="px-2.5 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold">我方背包</span>
+          <span class="text-xs text-stone-400" id="phase-hint">拖曳道具放入背包，按 <kbd class="px-1.5 py-0.5 bg-stone-800 rounded border border-stone-600 text-amber-300">R</kbd> 或右鍵旋轉</span>
+        </div>
+
+        <!-- Toolbar buttons during Prep -->
+        <div id="prep-controls" class="flex flex-wrap items-center gap-2">
+          <button onclick="storeAllToBox()" class="px-3 py-1.5 rounded-xl bg-amber-900/60 hover:bg-amber-800/80 border border-amber-500/50 text-xs font-bold text-amber-200 flex items-center gap-1 transition" title="將背包內所有道具暫時收回儲物箱，方便重新排版">
+            📥 一鍵全收進儲物箱
+          </button>
+          <button onclick="rotateHeldOrSelected()" class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-amber-500/40 text-xs font-bold text-amber-200 flex items-center gap-1 transition">
+            🔄 旋轉 (R)
+          </button>
+          <button onclick="showHelpModal()" class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs font-bold text-stone-200 transition">
+            📖 玩法說明
+          </button>
+        </div>
+      </div>
+
+      <!-- Player Live Battle Bars -->
+      <div class="w-full grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
+        <!-- HP -->
+        <div class="bg-stone-950/80 border border-red-900/60 rounded-xl p-2">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-red-300 font-bold">❤️ 生命</span>
+            <span id="p-hp-text" class="font-black text-white">55 / 55</span>
+          </div>
+          <div class="w-full h-2.5 bg-stone-800 rounded-full overflow-hidden">
+            <div id="p-hp-bar" class="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Block -->
+        <div class="bg-stone-950/80 border border-sky-900/60 rounded-xl p-2">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-sky-300 font-bold">🛡️ 護甲</span>
+            <span id="p-block-text" class="font-black text-sky-300">0</span>
+          </div>
+          <div class="w-full h-2.5 bg-stone-800 rounded-full overflow-hidden">
+            <div id="p-block-bar" class="h-full bg-gradient-to-r from-sky-600 to-cyan-300 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Stamina -->
+        <div class="bg-stone-950/80 border border-yellow-900/60 rounded-xl p-2">
+          <div class="flex justify-between text-xs mb-1">
+            <span class="text-yellow-300 font-bold">⚡ 耐力</span>
+            <span id="p-stam-text" class="font-black text-yellow-300">5.0 / 5.0</span>
+          </div>
+          <div class="w-full h-2.5 bg-stone-800 rounded-full overflow-hidden">
+            <div id="p-stam-bar" class="h-full bg-gradient-to-r from-yellow-600 to-amber-300 transition-all duration-100" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Active Status Effects -->
+        <div class="bg-stone-950/80 border border-stone-700/60 rounded-xl p-2 flex flex-wrap items-center gap-1 content-center min-h-[46px]" id="p-statuses">
+          <span class="text-[11px] text-stone-500">無異常/增益狀態</span>
+        </div>
+      </div>
+
+      <!-- PLAYER BACKPACK GRID CONTAINER (7x5) -->
+      <div class="relative flex flex-col items-center justify-center my-1">
+        <div id="player-grid-wrapper" class="backpack-frame rounded-2xl p-2.5 sm:p-3">
+          <div id="player-grid" class="relative grid grid-cols-7 gap-1.5">
+            <!-- 35 grid cells injected by JS -->
+          </div>
+          <!-- Synergy Connection SVG Overlay -->
+          <svg id="player-synergy-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+          <!-- Placed Items Layer -->
+          <div id="player-items-layer" class="absolute inset-2.5 sm:inset-3 pointer-events-none"></div>
+        </div>
+
+        <!-- Legend for Grid Slots & Sell Dropzone -->
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 mt-3 text-xs">
+          <div class="flex items-center gap-3 text-stone-300">
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#3b2b20] border border-[#6b4c35] inline-block"></span> 可用格位</span>
+            <span class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-[#140e0a] border border-dashed border-stone-600 inline-block"></span> 未解鎖 (購買背包擴充)</span>
+            <span class="flex items-center gap-1 text-amber-300">⭐ 星位鄰接加成</span>
+          </div>
+
+          <!-- Sell Zone -->
+          <div id="sell-zone" onmouseup="handleSellDrop()" class="px-3 py-1.5 rounded-xl border border-dashed border-amber-500/60 bg-amber-950/30 text-amber-300 font-bold flex items-center gap-1.5 transition">
+            💰 拖至此處出售 / 右鍵道具出售
+          </div>
+        </div>
+      </div>
+
+      <!-- STORAGE / STAGING BOX PANEL (Prep Phase Staging Area) -->
+      <div id="storage-section" class="w-full mt-3 pt-3 border-t border-stone-700/70">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-lg bg-stone-800 border border-amber-500/40 text-amber-200 text-xs font-bold">📦 儲物箱 / 整理暫存區</span>
+            <span id="storage-count-badge" class="text-[11px] text-stone-400">0 件暫存道具</span>
+          </div>
+          <span class="text-[11px] text-amber-300/80">💡 暫存區的道具不會上場戰鬥，整理好再拖進上方背包！</span>
+        </div>
+
+        <div id="storage-box" class="storage-box-frame w-full min-h-[96px] rounded-2xl p-2.5 flex flex-wrap items-center gap-2.5 content-start">
+          <!-- Storage items injected by JS -->
+        </div>
+      </div>
+
+      <!-- BOTTOM ACTION BAR -->
+      <div class="w-full mt-4 pt-3 border-t border-stone-700/80 flex flex-wrap items-center justify-between gap-3">
+        <div id="active-synergy-summary" class="text-xs text-amber-200/90 flex flex-wrap gap-2">
+          <!-- Active star synergies listed here -->
+        </div>
+
+        <div class="flex items-center gap-2 ml-auto">
+          <button id="btn-speed" onclick="toggleBattleSpeed()" class="hidden px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 border border-amber-400/50 text-xs font-black text-amber-300">
+            ⏩ 速度: 1x
+          </button>
+          <button id="btn-start-battle" onclick="startBattlePhase()" class="btn-battle px-6 py-2.5 rounded-xl font-black text-white text-sm sm:text-base tracking-wide flex items-center gap-2">
+            ⚔️ 開始戰鬥！
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT: SHOP OR ENEMY BACKPACK (5 cols on lg) -->
+    <section class="lg:col-span-5 wood-panel rounded-2xl p-3 sm:p-4 flex flex-col">
+
+      <!-- PREP PHASE: SHOP + NEXT ENEMY PREVIEW + COMPENDIUM TABS -->
+      <div id="right-prep-view" class="flex flex-col gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-700/80 pb-2">
+          <div class="flex flex-wrap gap-1.5">
+            <button id="tab-shop" onclick="switchRightTab('shop')" class="px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-black shadow">
+              🏪 道具商店
+            </button>
+            <button id="tab-scout" onclick="switchRightTab('scout')" class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold border border-stone-600">
+              👁️ 偵察對手
+            </button>
+            <button id="tab-compendium" onclick="switchRightTab('compendium')" class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold border border-stone-600">
+              📚 全物品圖鑑
+            </button>
+          </div>
+
+          <button id="btn-reroll" onclick="rerollShop()" class="btn-fantasy px-3 py-1.5 rounded-xl text-xs font-black text-white flex items-center gap-1">
+            🎲 刷新商店 (1🪙)
+          </button>
+        </div>
+
+        <!-- SHOP ITEMS LIST -->
+        <div id="shop-panel" class="flex flex-col gap-2.5">
+          <div class="flex items-center justify-between text-xs text-stone-400 px-1">
+            <span>點擊購買（自動放入背包或暫存區），或按 🔒 鎖定保留</span>
+            <span id="shop-rarity-odds" class="text-[11px] text-amber-300/80">第 1 回合商店</span>
+          </div>
+
+          <div id="shop-items-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2.5 max-h-[520px] overflow-y-auto pr-1">
+            <!-- Shop cards injected by JS -->
+          </div>
+        </div>
+
+        <!-- SCOUT ENEMY PANEL (Hidden by default in prep) -->
+        <div id="scout-panel" class="hidden flex-col items-center gap-2">
+          <div class="w-full bg-stone-950/70 border border-rose-900/50 rounded-xl p-2.5 flex items-center justify-between">
+            <div>
+              <div class="text-xs text-rose-400 font-bold">下一戰對手</div>
+              <div id="scout-enemy-name" class="text-base font-black text-white">見習冒險者</div>
+            </div>
+            <div class="text-right text-xs text-stone-300">
+              <div>❤️ 生命: <span id="scout-enemy-hp" class="font-bold text-red-400">50</span></div>
+              <div>⚡ 耐力: <span id="scout-enemy-stam" class="font-bold text-yellow-300">5.0</span></div>
+            </div>
+          </div>
+          <p class="text-xs text-stone-400 text-center">觀察對手的裝備配置與星位連動，調整你的護甲與反制武器！</p>
+          <div id="scout-grid-container" class="scale-90 origin-top"></div>
+        </div>
+
+        <!-- COMPENDIUM / ALL ITEMS PANEL (Hidden by default) -->
+        <div id="compendium-panel" class="hidden flex-col gap-2.5">
+          <div class="bg-stone-950/75 border border-amber-500/30 rounded-xl p-2.5 flex flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-black text-amber-300">📚 道具百科一覽（共 <span id="compendium-total-count">21</span> 種）</span>
+              <input id="compendium-search" type="text" oninput="renderCompendium()" placeholder="搜尋名稱或效果..." class="bg-stone-900 border border-stone-700 focus:border-amber-400 rounded-lg px-2.5 py-1 text-xs text-white outline-none w-36 sm:w-44" />
+            </div>
+
+            <!-- Category Filter Pills -->
+            <div id="compendium-filters" class="flex flex-wrap gap-1">
+              <button onclick="setCompendiumFilter('all')" data-cat="all" class="comp-filter-btn px-2 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold">全部</button>
+              <button onclick="setCompendiumFilter('weapon')" data-cat="weapon" class="comp-filter-btn px-2 py-1 rounded-lg bg-stone-800 text-stone-300 text-[11px] font-bold hover:bg-stone-700">⚔️ 武器</button>
+              <button onclick="setCompendiumFilter('defense')" data-cat="defense" class="comp-filter-btn px-2 py-1 rounded-lg bg-stone-800 text-stone-300 text-[11px] font-bold hover:bg-stone-700">🛡️ 防具</button>
+              <button onclick="setCompendiumFilter('accessory')" data-cat="accessory" class="comp-filter-btn px-2 py-1 rounded-lg bg-stone-800 text-stone-300 text-[11px] font-bold hover:bg-stone-700">💎 飾品</button>
+              <button onclick="setCompendiumFilter('consumable')" data-cat="consumable" class="comp-filter-btn px-2 py-1 rounded-lg bg-stone-800 text-stone-300 text-[11px] font-bold hover:bg-stone-700">🍎 食物/藥水</button>
+              <button onclick="setCompendiumFilter('bag')" data-cat="bag" class="comp-filter-btn px-2 py-1 rounded-lg bg-stone-800 text-stone-300 text-[11px] font-bold hover:bg-stone-700">🎒 背包擴充</button>
+            </div>
+            <div class="text-[11px] text-stone-400 flex items-center gap-3">
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-[1px] bg-amber-400 inline-block"></span> 佔用格位</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-[1px] bg-yellow-300/40 border border-yellow-400 inline-block"></span> 星位加成位置 (⭐)</span>
+            </div>
+          </div>
+
+          <div id="compendium-items-list" class="grid grid-cols-1 gap-2 max-h-[460px] overflow-y-auto pr-1">
+            <!-- All items injected by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- BATTLE PHASE: ENEMY BACKPACK & COMBAT LOG -->
+      <div id="right-battle-view" class="hidden flex-col gap-3">
+        <div class="flex items-center justify-between border-b border-stone-700/80 pb-2">
+          <div class="flex items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-lg bg-rose-600/30 border border-rose-400/50 text-rose-300 text-xs font-bold">敵方背包</span>
+            <span id="enemy-name-title" class="font-black text-sm text-white">見習冒險者</span>
+          </div>
+          <span class="text-xs text-stone-400">非同步對手配置</span>
+        </div>
+
+        <!-- Enemy Live Bars -->
+        <div class="grid grid-cols-2 gap-2">
+          <div class="bg-stone-950/80 border border-red-900/60 rounded-xl p-2">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-red-300 font-bold">❤️ 敵方生命</span>
+              <span id="e-hp-text" class="font-black text-white">50 / 50</span>
+            </div>
+            <div class="w-full h-2.5 bg-stone-800 rounded-full overflow-hidden">
+              <div id="e-hp-bar" class="h-full bg-gradient-to-r from-red-600 to-rose-400 transition-all duration-150" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <div class="bg-stone-950/80 border border-sky-900/60 rounded-xl p-2">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-sky-300 font-bold">🛡️ 敵方護甲</span>
+              <span id="e-block-text" class="font-black text-sky-300">0</span>
+            </div>
+            <div class="w-full h-2.5 bg-stone-800 rounded-full overflow-hidden">
+              <div id="e-block-bar" class="h-full bg-gradient-to-r from-sky-600 to-cyan-300 transition-all duration-150" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <div class="bg-stone-950/80 border border-yellow-900/60 rounded-xl p-2">
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-yellow-300 font-bold">⚡ 敵方耐力</span>
+              <span id="e-stam-text" class="font-black text-yellow-300">5.0 / 5.0</span>
+            </div>
+            <div class="w-full h-2.5 bg-stone-800 rounded-full overflow-hidden">
+              <div id="e-stam-bar" class="h-full bg-gradient-to-r from-yellow-600 to-amber-300 transition-all duration-100" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <div class="bg-stone-950/80 border border-stone-700/60 rounded-xl p-2 flex flex-wrap items-center gap-1 content-center min-h-[46px]" id="e-statuses">
+            <span class="text-[11px] text-stone-500">無狀態</span>
+          </div>
+        </div>
+
+        <!-- Enemy Backpack Grid -->
+        <div class="flex justify-center">
+          <div id="enemy-grid-wrapper" class="backpack-frame rounded-2xl p-2 scale-90 sm:scale-95 origin-top">
+            <div id="enemy-grid" class="relative grid grid-cols-7 gap-1.5"></div>
+            <svg id="enemy-synergy-svg" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+            <div id="enemy-items-layer" class="absolute inset-2 pointer-events-none"></div>
+          </div>
+        </div>
+
+        <!-- Live Combat Log -->
+        <div class="bg-stone-950/90 border border-stone-700/80 rounded-xl p-2.5">
+          <div class="text-xs font-bold text-amber-300 mb-1 flex justify-between">
+            <span>📜 戰鬥紀錄</span>
+            <span id="combat-timer" class="text-stone-400">0.0s</span>
+          </div>
+          <div id="combat-log" class="h-28 overflow-y-auto text-xs space-y-1 text-stone-300 pr-1"></div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- FLOATING ITEM TOOLTIP -->
+  <div id="item-tooltip" class="fixed hidden pointer-events-none z-50 w-64 bg-stone-950/95 border-2 border-amber-500/80 rounded-xl p-3 shadow-2xl text-xs">
+    <div class="flex items-center justify-between gap-2 mb-1">
+      <span id="tt-name" class="font-black text-sm text-amber-300">道具名稱</span>
+      <span id="tt-rarity" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-stone-800 text-stone-300">普通</span>
+    </div>
+    <div id="tt-tags" class="text-[11px] text-stone-400 mb-1.5">武器 • 近戰</div>
+    <div id="tt-stats" class="space-y-1 text-stone-200 border-t border-stone-800 pt-1.5 mb-1.5"></div>
+    <div id="tt-desc" class="text-stone-300 leading-relaxed"></div>
+    <div id="tt-synergy" class="mt-1.5 pt-1.5 border-t border-amber-500/30 text-amber-300 font-medium"></div>
+  </div>
+
+  <!-- FLOATING DRAG GHOST -->
+  <div id="drag-ghost" class="fixed hidden pointer-events-none z-50 opacity-90"></div>
+
+  <!-- MODAL: BATTLE RESULT / GAME OVER / HELP -->
+  <div id="game-modal" class="fixed inset-0 hidden bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="wood-panel max-w-lg w-full rounded-2xl p-5 sm:p-6 shadow-2xl border-2 border-amber-500/70">
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <!-- TOAST MESSAGE -->
+  <div id="toast-msg" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-stone-900/95 border border-amber-400 text-amber-200 px-4 py-2 rounded-full text-xs font-bold shadow-xl opacity-0 pointer-events-none transition-opacity duration-200 z-50">
+    提示訊息
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. AUDIO SYNTHESIZER (Web Audio API - Zero External Assets)
+    // =========================================================================
+    const SoundFX = (() => {
+      let ctx = null;
+      let muted = false;
+
+      function init() {
+        if (!ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) ctx = new AudioContext();
+        }
+        if (ctx && ctx.state === 'suspended') ctx.resume();
+      }
+
+      function playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+        if (muted) return;
+        init();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, ctx.currentTime + duration);
+        }
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      }
+
+      return {
+        toggleMute() {
+          muted = !muted;
+          return muted;
+        },
+        pick() { playTone(380, 'triangle', 0.08, 0.1, 520); },
+        place() { playTone(260, 'sine', 0.11, 0.14, 180); },
+        rotate() { playTone(520, 'sine', 0.07, 0.08, 660); },
+        buy() {
+          playTone(587.33, 'triangle', 0.1, 0.12);
+          setTimeout(() => playTone(880, 'triangle', 0.16, 0.12), 70);
+        },
+        reroll() { playTone(320, 'sawtooth', 0.12, 0.06, 480); },
+        slash() { playTone(220, 'sawtooth', 0.14, 0.12, 70); },
+        block() { playTone(160, 'square', 0.12, 0.09, 110); },
+        heal() { playTone(440, 'sine', 0.18, 0.1, 660); },
+        poison() { playTone(190, 'sawtooth', 0.16, 0.08, 140); },
+        win() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            setTimeout(() => playTone(f, 'triangle', 0.25, 0.14), i * 110);
+          });
+        },
+        lose() {
+          [330, 293.66, 261.63, 196].forEach((f, i) => {
+            setTimeout(() => playTone(f, 'sawtooth', 0.28, 0.12), i * 140);
+          });
+        }
+      };
+    })();
+
+    function toggleMute() {
+      const isMuted = SoundFX.toggleMute();
+      document.getElementById('btn-mute').textContent = isMuted ? '🔇' : '🔊';
+    }
+
+    // =========================================================================
+    // 2. ITEM CATALOG & DEFINITIONS (20 Distinct Items + Bag Extensions)
+    // =========================================================================
+    // Grid is 7 cols x 5 rows (indices 0..6 x, 0..4 y).
+    // Core unlocked area: x in [1..5], y in [0..3] (5x4 = 20 slots).
+    const GRID_COLS = 7;
+    const GRID_ROWS = 5;
+
+    const RARITY_INFO = {
+      common:   { label: '普通', cls: 'rarity-common',   badge: 'text-stone-300 border-stone-500' },
+      uncommon: { label: '精良', cls: 'rarity-uncommon', badge: 'text-emerald-300 border-emerald-500' },
+      rare:     { label: '稀有', cls: 'rarity-rare',     badge: 'text-sky-300 border-sky-500' },
+      epic:     { label: '史詩', cls: 'rarity-epic',     badge: 'text-purple-300 border-purple-500' }
+    };
+
+    // shape: array of [dx, dy] relative to anchor (0,0)
+    // stars: array of [dx, dy] relative to anchor (0,0) BEFORE rotation
+    const ITEM_DB = {
+      // --- BAG EXTENSIONS ---
+      fanny_pack: {
+        id: 'fanny_pack',
+        name: '疾風腰包',
+        type: 'bag',
+        category: '背包擴充',
+        rarity: 'common',
+        cost: 3,
+        icon: '👝',
+        shape: [[0,0], [0,1]],
+        stars: [],
+        desc: '放置於未解鎖格位以擴充 2 格背包空間。位於此腰包內的道具觸發速度 +12%！',
+        synergyText: '格位效果：內部道具冷卻速度 +12%'
+      },
+      stamina_sack: {
+        id: 'stamina_sack',
+        name: '耐力行囊',
+        type: 'bag',
+        category: '背包擴充',
+        rarity: 'uncommon',
+        cost: 4,
+        icon: '🎒',
+        shape: [[0,0], [1,0]],
+        stars: [],
+        desc: '放置於未解鎖格位以擴充 2 格背包空間。戰鬥開始時額外獲得 +1.5 最大耐力！',
+        synergyText: '格位效果：戰鬥最大耐力 +1.5'
+      },
+
+      // --- WEAPONS ---
+      wooden_sword: {
+        id: 'wooden_sword',
+        name: '訓練木劍',
+        type: 'weapon',
+        category: '武器 • 近戰',
+        rarity: 'common',
+        cost: 3,
+        icon: '🗡️',
+        shape: [[0,0], [0,1]],
+        stars: [],
+        cooldown: 2.0,
+        staminaCost: 1.0,
+        dmgMin: 4,
+        dmgMax: 6,
+        desc: '每 2.0 秒揮砍造成 4-6 點傷害（消耗 1.0 耐力）。可靠的新手武器。',
+        synergyText: '可受磨刀石、加速手套等星位強化'
+      },
+      dagger: {
+        id: 'dagger',
+        name: '迅捷匕首',
+        type: 'weapon',
+        category: '武器 • 短刃',
+        rarity: 'common',
+        cost: 3,
+        icon: '🔪',
+        shape: [[0,0]],
+        stars: [[1,0], [-1,0], [0,1], [0,-1]],
+        cooldown: 1.4,
+        staminaCost: 0.0,
+        dmgMin: 2,
+        dmgMax: 4,
+        desc: '每 1.4 秒快速刺擊造成 2-4 點傷害，且不消耗耐力！',
+        synergyText: '⭐ 四周星位若有其他匕首或劇毒道具，傷害 +2！'
+      },
+      broadsword: {
+        id: 'broadsword',
+        name: '重型闊劍',
+        type: 'weapon',
+        category: '武器 • 重刃',
+        rarity: 'rare',
+        cost: 6,
+        icon: '⚔️',
+        shape: [[0,0], [0,1], [0,2]],
+        stars: [[-1,0], [1,0], [-1,1], [1,1], [-1,2], [1,2]],
+        cooldown: 2.7,
+        staminaCost: 1.8,
+        dmgMin: 9,
+        dmgMax: 13,
+        desc: '每 2.7 秒劈砍造成 9-13 點重擊傷害（消耗 1.8 耐力）。',
+        synergyText: '⭐ 兩側星位每有 1 個磨刀石，基礎傷害額外 +3！'
+      },
+      poison_dagger: {
+        id: 'poison_dagger',
+        name: '淬毒短匕',
+        type: 'weapon',
+        category: '武器 • 劇毒',
+        rarity: 'uncommon',
+        cost: 5,
+        icon: '🧪',
+        shape: [[0,0]],
+        stars: [[0,-1], [0,1]],
+        cooldown: 1.6,
+        staminaCost: 0.3,
+        dmgMin: 2,
+        dmgMax: 3,
+        poisonApply: 2,
+        desc: '每 1.6 秒造成 2-3 點傷害並施加 2 層劇毒（消耗 0.3 耐力）。',
+        synergyText: '⭐ 上下星位每有 1 個劇毒道具，額外施加 +1 劇毒！'
+      },
+      vampiric_blade: {
+        id: 'vampiric_blade',
+        name: '血族魔劍',
+        type: 'weapon',
+        category: '武器 • 吸血',
+        rarity: 'epic',
+        cost: 8,
+        icon: '🧛',
+        shape: [[0,0], [0,1], [1,1]], // L-shape!
+        stars: [[1,0], [-1,0], [-1,1]],
+        cooldown: 2.2,
+        staminaCost: 1.2,
+        dmgMin: 6,
+        dmgMax: 9,
+        desc: 'L型魔劍！每 2.2 秒造成 6-9 點傷害，並依自身吸血層數回復生命（每層 +2 HP）。',
+        synergyText: '⭐ 星位每有 1 個食物/藥水，戰鬥開始獲得 +2 吸血！'
+      },
+      staff_of_sparks: {
+        id: 'staff_of_sparks',
+        name: '雷鳴法杖',
+        type: 'weapon',
+        category: '武器 • 魔法',
+        rarity: 'rare',
+        cost: 6,
+        icon: '🪄',
+        shape: [[0,0], [0,1]],
+        stars: [[-1,0], [1,0]],
+        cooldown: 2.3,
+        staminaCost: 0.5,
+        dmgMin: 5,
+        dmgMax: 7,
+        desc: '每 2.3 秒釋放電弧造成 5-7 點傷害。若擁有 ≥3 點魔力，消耗 3 魔力使本次傷害翻倍！',
+        synergyText: '⭐ 左右星位每有 1 個魔力來源，冷卻速度 +15%！'
+      },
+
+      // --- SHIELDS & ARMOR ---
+      wooden_buckler: {
+        id: 'wooden_buckler',
+        name: '橡木小圓盾',
+        type: 'shield',
+        category: '防具 • 盾牌',
+        rarity: 'common',
+        cost: 4,
+        icon: '🛡️',
+        shape: [[0,0], [1,0], [0,1], [1,1]],
+        stars: [],
+        blockChance: 0.35,
+        blockAmount: 5,
+        stamDrain: 0.4,
+        desc: '被動：敵方攻擊時有 35% 機率格擋 5 點傷害，並消耗敵方 0.4 點耐力！',
+        synergyText: '經典防禦核心，有效限制敵方高耗耐武器'
+      },
+      leather_armor: {
+        id: 'leather_armor',
+        name: '強化皮甲',
+        type: 'armor',
+        category: '防具 • 護甲',
+        rarity: 'uncommon',
+        cost: 5,
+        icon: '🦺',
+        shape: [[0,0], [1,0], [0,1], [1,1]],
+        stars: [[-1,0], [2,0], [-1,1], [2,1]],
+        startBlock: 14,
+        desc: '戰鬥開始時獲得 14 點護甲，並獲得 1 層再生。',
+        synergyText: '⭐ 兩側星位每有 1 個盾牌/防具，額外獲得 +6 護甲！'
+      },
+      spiked_shield: {
+        id: 'spiked_shield',
+        name: '荊棘尖刺盾',
+        type: 'shield',
+        category: '防具 • 盾牌',
+        rarity: 'rare',
+        cost: 6,
+        icon: '🦔',
+        shape: [[0,0], [1,0], [0,1], [1,1]],
+        stars: [[0,-1], [1,-1]],
+        blockChance: 0.30,
+        blockAmount: 6,
+        startThorns: 2,
+        desc: '戰鬥開始獲得 8 護甲與 2 層荊棘（反彈近戰傷害）；受擊時 30% 機率格擋 6 傷害。',
+        synergyText: '⭐ 上方星位若有武器，該武器暴擊率 +15%！'
+      },
+
+      // --- ACCESSORIES & SYNERGY CATALYSTS ---
+      whetstone: {
+        id: 'whetstone',
+        name: '精鍛磨刀石',
+        type: 'accessory',
+        category: '飾品 • 強化',
+        rarity: 'common',
+        cost: 3,
+        icon: '🪨',
+        shape: [[0,0]],
+        stars: [[0,-1], [0,1], [-1,0], [1,0]],
+        desc: '核心強化石！為上下左右星位指向的武器提供永久攻擊加成。',
+        synergyText: '⭐ 四周星位內的武器基礎傷害 +2！'
+      },
+      gloves_of_haste: {
+        id: 'gloves_of_haste',
+        name: '疾速手套',
+        type: 'accessory',
+        category: '飾品 • 加速',
+        rarity: 'uncommon',
+        cost: 4,
+        icon: '🧤',
+        shape: [[0,0], [1,0]],
+        stars: [[0,-1], [1,-1], [0,1], [1,1]],
+        desc: '大幅提升雙手靈巧度，讓上下星位的道具觸發頻率加快！',
+        synergyText: '⭐ 上下星位內的道具觸發速度 +20%！'
+      },
+      mana_orb: {
+        id: 'mana_orb',
+        name: '秘法魔力球',
+        type: 'accessory',
+        category: '飾品 • 魔法',
+        rarity: 'uncommon',
+        cost: 4,
+        icon: '🔮',
+        shape: [[0,0]],
+        stars: [[0,-1], [0,1], [-1,0], [1,0]],
+        cooldown: 2.4,
+        manaGain: 1,
+        desc: '每 2.4 秒凝聚 1 點魔力。若星位鄰接食物，額外獲得 1 層幸運！',
+        synergyText: '⭐ 四周星位若有魔法道具，自身冷卻 +15%'
+      },
+      lucky_clover: {
+        id: 'lucky_clover',
+        name: '四葉幸運草',
+        type: 'accessory',
+        category: '飾品 • 自然',
+        rarity: 'common',
+        cost: 3,
+        icon: '🍀',
+        shape: [[0,0]],
+        stars: [[0,-1], [0,1], [-1,0], [1,0]],
+        startLuck: 2,
+        desc: '戰鬥開始獲得 2 層幸運（每層提升 5% 暴擊率與命中率）。',
+        synergyText: '⭐ 四周星位每有 1 個食物/自然道具，額外 +1 幸運！'
+      },
+      crown_of_thorns: {
+        id: 'crown_of_thorns',
+        name: '王者荊棘冠',
+        type: 'accessory',
+        category: '飾品 • 史詩',
+        rarity: 'epic',
+        cost: 8,
+        icon: '👑',
+        shape: [[0,0], [1,0], [0,1]], // Corner L-shape
+        stars: [[1,1], [-1,0], [0,-1]],
+        cooldown: 3.0,
+        desc: '每 3.0 秒獲得 4 護甲、1 再生與 1 幸運。',
+        synergyText: '⭐ 星位內的武器每次攻擊額外回復 1 點生命！'
+      },
+
+      // --- FOOD & POTIONS ---
+      banana: {
+        id: 'banana',
+        name: '能量香蕉',
+        type: 'food',
+        category: '食物 • 水果',
+        rarity: 'common',
+        cost: 3,
+        icon: '🍌',
+        shape: [[0,0], [0,1]],
+        stars: [[-1,0], [1,0], [-1,1], [1,1]],
+        cooldown: 2.8,
+        healAmount: 4,
+        stamRestore: 0.9,
+        desc: '每 2.8 秒回復 4 點生命並恢復 0.9 點耐力（解決武器耐力不足的神器！）。',
+        synergyText: '⭐ 兩側星位每有 1 個其他食物，觸發速度 +15%！'
+      },
+      blueberries: {
+        id: 'blueberries',
+        name: '魔力藍莓',
+        type: 'food',
+        category: '食物 • 水果',
+        rarity: 'common',
+        cost: 2,
+        icon: '🫐',
+        shape: [[0,0]],
+        stars: [[0,-1], [0,1], [-1,0], [1,0]],
+        cooldown: 2.5,
+        manaGain: 1,
+        desc: '每 2.5 秒產生 1 點魔力。若四周星位有至少 2 個其他食物，額外獲得 1 層幸運！',
+        synergyText: '⭐ 四周星位與食物形成連鎖加速！'
+      },
+      garlic: {
+        id: 'garlic',
+        name: '驅毒大蒜',
+        type: 'food',
+        category: '食物 • 蔬菜',
+        rarity: 'common',
+        cost: 2,
+        icon: '🧄',
+        shape: [[0,0]],
+        stars: [[0,-1], [0,1], [-1,0], [1,0]],
+        cooldown: 2.8,
+        blockGain: 3,
+        cleansePoison: 1,
+        desc: '每 2.8 秒獲得 3 點護甲並淨化自身 1 層劇毒！',
+        synergyText: '⭐ 四周星位每有 1 個食物，觸發速度 +12%！'
+      },
+      health_potion: {
+        id: 'health_potion',
+        name: '急救生命藥水',
+        type: 'potion',
+        category: '藥水 • 消耗',
+        rarity: 'uncommon',
+        cost: 4,
+        icon: '🍷',
+        shape: [[0,0]],
+        stars: [[0,1]],
+        consumable: true,
+        healAmount: 16,
+        regenGain: 2,
+        desc: '一次性藥水：當生命低於 50% 時自動飲用，立即回復 16 點生命並獲得 2 層再生！',
+        synergyText: '⭐ 下方星位若有其他藥水，觸發時連帶啟動下方藥水！'
+      },
+      poison_flask: {
+        id: 'poison_flask',
+        name: '劇毒燒瓶',
+        type: 'potion',
+        category: '藥水 • 劇毒',
+        rarity: 'uncommon',
+        cost: 5,
+        icon: '⚗️',
+        shape: [[0,0]],
+        stars: [[0,1]],
+        consumable: true,
+        poisonInflict: 4,
+        desc: '一次性藥水：開戰 1.5 秒後自動投擲，對敵方施加 4 層劇毒！',
+        synergyText: '⭐ 下方星位若有其他藥水，額外再施加 2 層劇毒！'
+      }
+    };
+
+    // =========================================================================
+    // 3. ASYNCHRONOUS OPPONENT TEMPLATES (Rounds 1 to 10)
+    // =========================================================================
+    const OPPONENT_BUILDS = [
+      {
+        round: 1,
+        name: '見習冒險者 • 亞當',
+        maxHp: 48,
+        items: [
+          { defId: 'wooden_sword', x: 2, y: 1, rot: 0 },
+          { defId: 'whetstone', x: 3, y: 1, rot: 0 },
+          { defId: 'banana', x: 4, y: 1, rot: 0 }
+        ]
+      },
+      {
+        round: 2,
+        name: '森林採集者 • 莉莉',
+        maxHp: 56,
+        items: [
+          { defId: 'dagger', x: 2, y: 1, rot: 0 },
+          { defId: 'whetstone', x: 3, y: 1, rot: 0 },
+          { defId: 'banana', x: 4, y: 0, rot: 0 },
+          { defId: 'blueberries', x: 3, y: 0, rot: 0 },
+          { defId: 'garlic', x: 4, y: 2, rot: 0 }
+        ]
+      },
+      {
+        round: 3,
+        name: '暗巷毒師 • 維克',
+        maxHp: 64,
+        items: [
+          { defId: 'poison_dagger', x: 2, y: 1, rot: 0 },
+          { defId: 'poison_flask', x: 2, y: 0, rot: 0 },
+          { defId: 'dagger', x: 3, y: 1, rot: 0 },
+          { defId: 'wooden_buckler', x: 4, y: 1, rot: 0 }
+        ]
+      },
+      {
+        round: 4,
+        name: '鐵壁衛兵 • 馬庫斯',
+        maxHp: 74,
+        items: [
+          { defId: 'wooden_sword', x: 1, y: 1, rot: 0 },
+          { defId: 'whetstone', x: 2, y: 1, rot: 0 },
+          { defId: 'leather_armor', x: 3, y: 0, rot: 0 },
+          { defId: 'wooden_buckler', x: 3, y: 2, rot: 0 },
+          { defId: 'garlic', x: 2, y: 2, rot: 0 }
+        ]
+      },
+      {
+        round: 5,
+        name: '迅捷劍客 • 艾琳',
+        maxHp: 82,
+        items: [
+          { defId: 'broadsword', x: 2, y: 0, rot: 0 },
+          { defId: 'whetstone', x: 1, y: 0, rot: 0 },
+          { defId: 'whetstone', x: 1, y: 1, rot: 0 },
+          { defId: 'banana', x: 3, y: 0, rot: 0 },
+          { defId: 'banana', x: 4, y: 0, rot: 0 },
+          { defId: 'gloves_of_haste', x: 3, y: 2, rot: 0 }
+        ]
+      },
+      {
+        round: 6,
+        name: '秘法學者 • 賽琳娜',
+        maxHp: 90,
+        items: [
+          { defId: 'staff_of_sparks', x: 2, y: 1, rot: 0 },
+          { defId: 'mana_orb', x: 1, y: 1, rot: 0 },
+          { defId: 'mana_orb', x: 3, y: 1, rot: 0 },
+          { defId: 'blueberries', x: 3, y: 0, rot: 0 },
+          { defId: 'leather_armor', x: 4, y: 1, rot: 0 },
+          { defId: 'health_potion', x: 1, y: 2, rot: 0 }
+        ]
+      },
+      {
+        round: 7,
+        name: '荊棘聖騎士 • 羅蘭',
+        maxHp: 100,
+        items: [
+          { defId: 'spiked_shield', x: 2, y: 1, rot: 0 },
+          { defId: 'leather_armor', x: 4, y: 1, rot: 0 },
+          { defId: 'broadsword', x: 1, y: 0, rot: 0 },
+          { defId: 'whetstone', x: 2, y: 0, rot: 0 },
+          { defId: 'health_potion', x: 3, y: 0, rot: 0 },
+          { defId: 'garlic', x: 4, y: 0, rot: 0 }
+        ]
+      },
+      {
+        round: 8,
+        name: '血月領主 • 德古拉',
+        maxHp: 112,
+        items: [
+          { defId: 'vampiric_blade', x: 2, y: 1, rot: 0 },
+          { defId: 'banana', x: 1, y: 1, rot: 0 },
+          { defId: 'blueberries', x: 3, y: 1, rot: 0 },
+          { defId: 'gloves_of_haste', x: 2, y: 0, rot: 0 },
+          { defId: 'spiked_shield', x: 4, y: 1, rot: 0 },
+          { defId: 'lucky_clover', x: 4, y: 0, rot: 0 }
+        ]
+      },
+      {
+        round: 9,
+        name: '劇毒煉金宗師 • 普羅米',
+        maxHp: 122,
+        items: [
+          { defId: 'poison_dagger', x: 2, y: 1, rot: 0 },
+          { defId: 'poison_dagger', x: 3, y: 1, rot: 0 },
+          { defId: 'poison_flask', x: 2, y: 0, rot: 0 },
+          { defId: 'poison_flask', x: 3, y: 0, rot: 0 },
+          { defId: 'gloves_of_haste', x: 2, y: 2, rot: 0 },
+          { defId: 'leather_armor', x: 4, y: 1, rot: 0 },
+          { defId: 'health_potion', x: 1, y: 1, rot: 0 }
+        ]
+      },
+      {
+        round: 10,
+        name: '傳說背包冠軍 • 亞瑟王',
+        maxHp: 138,
+        items: [
+          { defId: 'crown_of_thorns', x: 2, y: 0, rot: 0 },
+          { defId: 'vampiric_blade', x: 1, y: 1, rot: 0 },
+          { defId: 'broadsword', x: 3, y: 1, rot: 0 },
+          { defId: 'whetstone', x: 4, y: 1, rot: 0 },
+          { defId: 'banana', x: 4, y: 2, rot: 0 },
+          { defId: 'spiked_shield', x: 1, y: 3, rot: 0 },
+          { defId: 'health_potion', x: 5, y: 1, rot: 0 }
+        ]
+      }
+    ];
+
+    // =========================================================================
+    // 4. GAME STATE & CORE LOGIC
+    // =========================================================================
+    let state = {
+      phase: 'prep', // 'prep' | 'battle' | 'gameover'
+      round: 1,
+      maxRounds: 10,
+      hearts: 5,
+      gold: 12,
+      wins: 0,
+      rightTab: 'shop',
+      compendiumFilter: 'all',
+      battleSpeed: 1,
+      nextUid: 1,
+
+      // 7x5 grid: null = locked, 'base' = unlocked, 'fanny' = fanny pack, 'stamina' = stamina sack
+      gridSlots: [],
+      // Placed items in backpack: [{ uid, defId, x, y, rot, cooldownProgress, consumed }]
+      playerItems: [],
+      // Staged items in storage box (not in battle): [{ uid, defId, rot }]
+      storageItems: [],
+
+      // Shop offers: [{ uid, defId, locked, bought }]
+      shopItems: [],
+
+      // Dragging state
+      dragging: null, // { source: 'backpack'|'storage'|'shop', uid, defId, rot, origX, origY, origRot, hoverX, hoverY }
+      selectedUid: null,
+      selectedLocation: null, // 'backpack' | 'storage'
+
+      // Combat state
+      combat: null,
+      combatTimerId: null
+    };
+
+    // =========================================================================
+    // 5. GEOMETRY & ROTATION HELPERS
+    // =========================================================================
+    function rotateCoord(dx, dy, rot) {
+      // rot: 0, 1 (90 deg CW), 2 (180 deg), 3 (270 deg CW)
+      let rx = dx, ry = dy;
+      for (let i = 0; i < (rot % 4); i++) {
+        const nx = -ry;
+        const ny = rx;
+        rx = nx;
+        ry = ny;
+      }
+      return [rx, ry];
+    }
+
+    function getTransformedCells(defId, x, y, rot) {
+      const def = ITEM_DB[defId];
+      return def.shape.map(([dx, dy]) => {
+        const [rx, ry] = rotateCoord(dx, dy, rot);
+        return { x: x + rx, y: y + ry };
+      });
+    }
+
+    function getTransformedStars(defId, x, y, rot) {
+      const def = ITEM_DB[defId];
+      if (!def.stars) return [];
+      return def.stars.map(([dx, dy]) => {
+        const [rx, ry] = rotateCoord(dx, dy, rot);
+        return { x: x + rx, y: y + ry };
+      });
+    }
+
+    function getBoundingBox(cells) {
+      const xs = cells.map(c => c.x);
+      const ys = cells.map(c => c.y);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      return { minX, maxX, minY, maxY, w: maxX - minX + 1, h: maxY - minY + 1 };
+    }
+
+    // =========================================================================
+    // 6. INITIALIZATION & ROUND SETUP
+    // =========================================================================
+    function initGame() {
+      state.round = 1;
+      state.hearts = 5;
+      state.gold = 12;
+      state.wins = 0;
+      state.phase = 'prep';
+      state.playerItems = [];
+      state.storageItems = [];
+      state.shopItems = [];
+      state.dragging = null;
+      state.selectedUid = null;
+      state.selectedLocation = null;
+
+      // Initialize 7x5 grid: center 5x4 (x: 1..5, y: 0..3) unlocked
+      state.gridSlots = Array.from({ length: GRID_ROWS }, (_, y) =>
+        Array.from({ length: GRID_COLS }, (_, x) => {
+          if (x >= 1 && x <= 5 && y >= 0 && y <= 3) return 'base';
+          return null;
+        })
+      );
+
+      // Starter item: give player a Wooden Sword so they can immediately experiment!
+      state.playerItems.push({
+        uid: state.nextUid++,
+        defId: 'wooden_sword',
+        x: 2,
+        y: 1,
+        rot: 0,
+        cd: 0,
+        consumed: false
+      });
+
+      generateShopOffers(true);
+      renderAll();
+    }
+
+    function generateShopOffers(ignoreLocks = false) {
+      const kept = ignoreLocks ? [] : state.shopItems.filter(s => s.locked && !s.bought);
+      const needed = 5 - kept.length;
+
+      // Weighted pool based on current round
+      const allIds = Object.keys(ITEM_DB);
+      const weightedPool = [];
+      allIds.forEach(id => {
+        const item = ITEM_DB[id];
+        let weight = 10;
+        if (item.rarity === 'common') weight = Math.max(4, 14 - state.round);
+        if (item.rarity === 'uncommon') weight = 8 + Math.floor(state.round * 0.5);
+        if (item.rarity === 'rare') weight = state.round >= 2 ? (3 + state.round) : 1;
+        if (item.rarity === 'epic') weight = state.round >= 4 ? (1 + Math.floor(state.round * 0.8)) : 0;
+        for (let i = 0; i < weight; i++) weightedPool.push(id);
+      });
+
+      const newOffers = [...kept];
+      for (let i = 0; i < needed; i++) {
+        const pick = weightedPool[Math.floor(Math.random() * weightedPool.length)];
+        newOffers.push({
+          uid: state.nextUid++,
+          defId: pick,
+          locked: false,
+          bought: false
+        });
+      }
+      state.shopItems = newOffers;
+    }
+
+    // =========================================================================
+    // 7. PLACEMENT VALIDATION & SYNERGY CALCULATION
+    // =========================================================================
+    function canPlaceItem(defId, anchorX, anchorY, rot, ignoreUid = null) {
+      const def = ITEM_DB[defId];
+      const cells = getTransformedCells(defId, anchorX, anchorY, rot);
+
+      // Check bounds
+      for (const c of cells) {
+        if (c.x < 0 || c.x >= GRID_COLS || c.y < 0 || c.y >= GRID_ROWS) return false;
+      }
+
+      if (def.type === 'bag') {
+        // Bag extensions must be placed on LOCKED (null) slots!
+        for (const c of cells) {
+          if (state.gridSlots[c.y][c.x] !== null) return false;
+        }
+        return true;
+      } else {
+        // Regular items must be placed on UNLOCKED slots and not overlap other items
+        for (const c of cells) {
+          if (state.gridSlots[c.y][c.x] === null) return false;
+        }
+        for (const other of state.playerItems) {
+          if (other.uid === ignoreUid) continue;
+          const otherCells = getTransformedCells(other.defId, other.x, other.y, other.rot);
+          for (const c of cells) {
+            if (otherCells.some(oc => oc.x === c.x && oc.y === c.y)) return false;
+          }
+        }
+        return true;
+      }
+    }
+
+    function placeBagExtension(defId, anchorX, anchorY, rot) {
+      const cells = getTransformedCells(defId, anchorX, anchorY, rot);
+      const slotType = defId === 'fanny_pack' ? 'fanny' : 'stamina';
+      for (const c of cells) {
+        state.gridSlots[c.y][c.x] = slotType;
+      }
+    }
+
+    // Analyze synergies for a given backpack (player or enemy)
+    function computeBackpackSynergies(items, gridSlots = null) {
+      // Map cell "x,y" -> item object
+      const cellMap = {};
+      items.forEach(it => {
+        const cells = getTransformedCells(it.defId, it.x, it.y, it.rot);
+        it._cells = cells;
+        it._stars = getTransformedStars(it.defId, it.x, it.y, it.rot);
+        cells.forEach(c => {
+          cellMap[`${c.x},${c.y}`] = it;
+        });
+      });
+
+      const links = []; // { fromItem, toItem, starCell }
+
+      items.forEach(it => {
+        const def = ITEM_DB[it.defId];
+        it.bonusDmg = 0;
+        it.speedMult = 1.0;
+        it.bonusBlock = 0;
+        it.bonusThorns = 0;
+        it.bonusLuck = 0;
+        it.bonusVamp = 0;
+        it.bonusCrit = 0;
+        it.bonusPoison = 0;
+        it.lifestealOnHit = 0;
+        it.linkedPotionUids = [];
+        it.activeStarLabels = [];
+
+        // Check if inside fanny pack
+        if (gridSlots && it._cells.some(c => gridSlots[c.y] && gridSlots[c.y][c.x] === 'fanny')) {
+          it.speedMult += 0.12;
+          it.activeStarLabels.push('疾風腰包 +12% 速度');
+        }
+
+        // Find unique items pointed to by this item's stars
+        const pointedItems = new Set();
+        it._stars.forEach(sc => {
+          const target = cellMap[`${sc.x},${sc.y}`];
+          if (target && target.uid !== it.uid) {
+            pointedItems.add(target);
+            links.push({ from: it, to: target, starCell: sc });
+          }
+        });
+
+        const pointedList = Array.from(pointedItems);
+
+        // Apply specific item star rules
+        if (def.id === 'dagger') {
+          const hasSynergy = pointedList.some(t => t.defId === 'dagger' || ITEM_DB[t.defId].category.includes('劇毒'));
+          if (hasSynergy) {
+            it.bonusDmg += 2;
+            it.activeStarLabels.push('連攜 +2 傷害');
+          }
+        }
+        if (def.id === 'broadsword') {
+          const whetstones = pointedList.filter(t => t.defId === 'whetstone').length;
+          if (whetstones > 0) {
+            it.bonusDmg += whetstones * 3;
+            it.activeStarLabels.push(`磨刀石 +${whetstones * 3} 傷害`);
+          }
+        }
+        if (def.id === 'poison_dagger') {
+          const poisonNeighbors = pointedList.filter(t => ITEM_DB[t.defId].category.includes('劇毒')).length;
+          if (poisonNeighbors > 0) {
+            it.bonusPoison += poisonNeighbors;
+            it.activeStarLabels.push(`劇毒共鳴 +${poisonNeighbors} 毒`);
+          }
+        }
+        if (def.id === 'vampiric_blade') {
+          const foodPotions = pointedList.filter(t => ['food', 'potion'].includes(ITEM_DB[t.defId].type)).length;
+          if (foodPotions > 0) {
+            it.bonusVamp += foodPotions * 2;
+            it.activeStarLabels.push(`血宴 +${foodPotions * 2} 吸血`);
+          }
+        }
+        if (def.id === 'staff_of_sparks') {
+          const magicNeighbors = pointedList.filter(t => ITEM_DB[t.defId].category.includes('魔法') || t.defId === 'blueberries').length;
+          if (magicNeighbors > 0) {
+            it.speedMult += magicNeighbors * 0.15;
+            it.activeStarLabels.push(`秘法共鳴 +${magicNeighbors * 15}% 速度`);
+          }
+        }
+        if (def.id === 'leather_armor') {
+          const armorNeighbors = pointedList.filter(t => ['shield', 'armor'].includes(ITEM_DB[t.defId].type)).length;
+          if (armorNeighbors > 0) {
+            it.bonusBlock += armorNeighbors * 6;
+            it.activeStarLabels.push(`護甲共鳴 +${armorNeighbors * 6} 護甲`);
+          }
+        }
+        if (def.id === 'lucky_clover') {
+          const natureNeighbors = pointedList.filter(t => ['food', 'accessory'].includes(ITEM_DB[t.defId].type)).length;
+          if (natureNeighbors > 0) {
+            it.bonusLuck += natureNeighbors;
+            it.activeStarLabels.push(`幸運共鳴 +${natureNeighbors} 幸運`);
+          }
+        }
+        if (def.id === 'banana') {
+          const foodNeighbors = pointedList.filter(t => ITEM_DB[t.defId].type === 'food').length;
+          if (foodNeighbors > 0) {
+            it.speedMult += foodNeighbors * 0.15;
+            it.activeStarLabels.push(`果香連攜 +${foodNeighbors * 15}% 速度`);
+          }
+        }
+        if (def.id === 'garlic') {
+          const foodNeighbors = pointedList.filter(t => ITEM_DB[t.defId].type === 'food').length;
+          if (foodNeighbors > 0) {
+            it.speedMult += foodNeighbors * 0.12;
+            it.activeStarLabels.push(`料理連攜 +${foodNeighbors * 12}% 速度`);
+          }
+        }
+        if (def.id === 'blueberries') {
+          const foodNeighbors = pointedList.filter(t => ITEM_DB[t.defId].type === 'food').length;
+          if (foodNeighbors >= 2) {
+            it.bonusLuck += 1;
+            it.activeStarLabels.push('豐收漿果 +1 幸運');
+          }
+        }
+        if (def.id === 'mana_orb') {
+          const magicNeighbors = pointedList.filter(t => ITEM_DB[t.defId].category.includes('魔法')).length;
+          if (magicNeighbors > 0) {
+            it.speedMult += 0.15;
+            it.activeStarLabels.push('魔力共鳴 +15% 速度');
+          }
+        }
+        if (def.id === 'health_potion' || def.id === 'poison_flask') {
+          pointedList.forEach(t => {
+            if (ITEM_DB[t.defId].type === 'potion') {
+              it.linkedPotionUids.push(t.uid);
+              it.activeStarLabels.push('藥水連鎖已連接');
+            }
+          });
+        }
+      });
+
+      // Second pass: Buffs granted BY star sources TO target items (Whetstone, Gloves of Haste, Spiked Shield, Crown)
+      links.forEach(({ from, to }) => {
+        const fromDef = ITEM_DB[from.defId];
+        const toDef = ITEM_DB[to.defId];
+
+        if (fromDef.id === 'whetstone' && toDef.type === 'weapon') {
+          to.bonusDmg += 2;
+          to.activeStarLabels.push('磨刀石 +2 傷害');
+        }
+        if (fromDef.id === 'gloves_of_haste') {
+          to.speedMult += 0.20;
+          to.activeStarLabels.push('疾速手套 +20% 速度');
+        }
+        if (fromDef.id === 'spiked_shield' && toDef.type === 'weapon') {
+          to.bonusCrit += 0.15;
+          to.activeStarLabels.push('尖刺盾 +15% 暴擊');
+        }
+        if (fromDef.id === 'crown_of_thorns' && toDef.type === 'weapon') {
+          to.lifestealOnHit += 1;
+          to.activeStarLabels.push('荊棘冠 命中+1生命');
+        }
+      });
+
+      return links;
+    }
+
+    // =========================================================================
+    // 8. SHOP ACTIONS & INTERACTIONS
+    // =========================================================================
+    function rerollShop() {
+      if (state.phase !== 'prep') return;
+      if (state.gold < 1) {
+        showToast('金幣不足！刷新需要 1 金幣');
+        return;
+      }
+      state.gold -= 1;
+      SoundFX.reroll();
+      generateShopOffers(false);
+      renderHeader();
+      renderShop();
+    }
+
+    function toggleShopLock(uid, e) {
+      e.stopPropagation();
+      const offer = state.shopItems.find(s => s.uid === uid);
+      if (!offer || offer.bought) return;
+      offer.locked = !offer.locked;
+      SoundFX.rotate();
+      renderShop();
+    }
+
+    function buyShopItem(uid) {
+      if (state.phase !== 'prep') return;
+      const offer = state.shopItems.find(s => s.uid === uid);
+      if (!offer || offer.bought) return;
+      const def = ITEM_DB[offer.defId];
+
+      if (state.gold < def.cost) {
+        showToast(`金幣不足！需要 ${def.cost} 🪙`);
+        return;
+      }
+
+      // Auto-find a valid spot in the backpack first!
+      let placedSpot = null;
+      outer: for (let rot = 0; rot < 4; rot++) {
+        for (let y = 0; y < GRID_ROWS; y++) {
+          for (let x = 0; x < GRID_COLS; x++) {
+            if (canPlaceItem(def.id, x, y, rot)) {
+              placedSpot = { x, y, rot };
+              break outer;
+            }
+          }
+        }
+      }
+
+      if (!placedSpot && def.type === 'bag') {
+        showToast('沒有足夠的未解鎖邊緣格位可擴充！');
+        return;
+      }
+
+      state.gold -= def.cost;
+      offer.bought = true;
+      SoundFX.buy();
+
+      if (def.type === 'bag') {
+        placeBagExtension(def.id, placedSpot.x, placedSpot.y, placedSpot.rot);
+        showToast(`已擴充「${def.name}」！`);
+      } else if (placedSpot) {
+        state.playerItems.push({
+          uid: state.nextUid++,
+          defId: def.id,
+          x: placedSpot.x,
+          y: placedSpot.y,
+          rot: placedSpot.rot,
+          cd: 0,
+          consumed: false
+        });
+        showToast(`購買了「${def.name}」並放入背包！`);
+      } else {
+        // Backpack is currently full -> automatically send to Storage / Staging Box!
+        state.storageItems.push({
+          uid: state.nextUid++,
+          defId: def.id,
+          rot: 0
+        });
+        showToast(`背包暫滿，「${def.name}」已自動放入下方儲物箱！`);
+      }
+
+      renderAll();
+    }
+
+    function buyShopItemToStorage(uid, e) {
+      if (e) e.stopPropagation();
+      if (state.phase !== 'prep') return;
+      const offer = state.shopItems.find(s => s.uid === uid);
+      if (!offer || offer.bought) return;
+      const def = ITEM_DB[offer.defId];
+
+      if (def.type === 'bag') {
+        buyShopItem(uid);
+        return;
+      }
+
+      if (state.gold < def.cost) {
+        showToast(`金幣不足！需要 ${def.cost} 🪙`);
+        return;
+      }
+
+      state.gold -= def.cost;
+      offer.bought = true;
+      SoundFX.buy();
+
+      state.storageItems.push({
+        uid: state.nextUid++,
+        defId: def.id,
+        rot: 0
+      });
+      showToast(`已將「${def.name}」買入儲物箱！`);
+      renderAll();
+    }
+
+    function storeAllToBox() {
+      if (state.phase !== 'prep') return;
+      if (state.playerItems.length === 0) {
+        showToast('背包已經是空的囉！');
+        return;
+      }
+      const count = state.playerItems.length;
+      state.playerItems.forEach(it => {
+        state.storageItems.push({
+          uid: it.uid,
+          defId: it.defId,
+          rot: it.rot
+        });
+      });
+      state.playerItems = [];
+      state.selectedUid = null;
+      state.selectedLocation = null;
+      SoundFX.place();
+      showToast(`已將 ${count} 件裝備全部收進儲物箱，盡情排版吧！`);
+      renderAll();
+    }
+
+    function sellItemByUid(uid) {
+      if (state.phase !== 'prep') return;
+      // Check backpack first
+      const bpIdx = state.playerItems.findIndex(i => i.uid === uid);
+      if (bpIdx !== -1) {
+        const item = state.playerItems[bpIdx];
+        const def = ITEM_DB[item.defId];
+        const refund = Math.max(1, Math.floor(def.cost / 2));
+        state.playerItems.splice(bpIdx, 1);
+        state.gold += refund;
+        if (state.selectedUid === uid) {
+          state.selectedUid = null;
+          state.selectedLocation = null;
+        }
+        SoundFX.buy();
+        showToast(`出售「${def.name}」獲得 +${refund} 🪙`);
+        hideTooltip();
+        renderAll();
+        return;
+      }
+
+      // Check storage box
+      const stIdx = state.storageItems.findIndex(i => i.uid === uid);
+      if (stIdx !== -1) {
+        const item = state.storageItems[stIdx];
+        const def = ITEM_DB[item.defId];
+        const refund = Math.max(1, Math.floor(def.cost / 2));
+        state.storageItems.splice(stIdx, 1);
+        state.gold += refund;
+        if (state.selectedUid === uid) {
+          state.selectedUid = null;
+          state.selectedLocation = null;
+        }
+        SoundFX.buy();
+        showToast(`出售儲物箱內的「${def.name}」獲得 +${refund} 🪙`);
+        hideTooltip();
+        renderAll();
+      }
+    }
+
+    // =========================================================================
+    // 9. DRAG & DROP + ROTATION HANDLING
+    // =========================================================================
+    function startDragFromBackpack(uid, e) {
+      if (state.phase !== 'prep') return;
+      if (e.button === 2) {
+        e.preventDefault();
+        sellItemByUid(uid);
+        return;
+      }
+      e.preventDefault();
+      const item = state.playerItems.find(i => i.uid === uid);
+      if (!item) return;
+
+      SoundFX.pick();
+      state.selectedUid = uid;
+      state.selectedLocation = 'backpack';
+      state.dragging = {
+        source: 'backpack',
+        uid: item.uid,
+        defId: item.defId,
+        rot: item.rot,
+        origX: item.x,
+        origY: item.y,
+        origRot: item.rot,
+        hoverX: item.x,
+        hoverY: item.y
+      };
+
+      updateDragGhost(e.clientX, e.clientY);
+      renderBackpack();
+      renderStorageBox();
+    }
+
+    function startDragFromStorage(uid, e) {
+      if (state.phase !== 'prep') return;
+      if (e.button === 2) {
+        e.preventDefault();
+        sellItemByUid(uid);
+        return;
+      }
+      e.preventDefault();
+      const item = state.storageItems.find(i => i.uid === uid);
+      if (!item) return;
+
+      SoundFX.pick();
+      state.selectedUid = uid;
+      state.selectedLocation = 'storage';
+      state.dragging = {
+        source: 'storage',
+        uid: item.uid,
+        defId: item.defId,
+        rot: item.rot,
+        origRot: item.rot,
+        hoverX: -99,
+        hoverY: -99
+      };
+
+      updateDragGhost(e.clientX, e.clientY);
+      renderBackpack();
+      renderStorageBox();
+    }
+
+    function rotateHeldOrSelected() {
+      if (state.phase !== 'prep') return;
+      if (state.dragging) {
+        state.dragging.rot = (state.dragging.rot + 1) % 4;
+        SoundFX.rotate();
+        renderBackpack();
+        return;
+      }
+      if (state.selectedUid) {
+        if (state.selectedLocation === 'storage') {
+          const stItem = state.storageItems.find(i => i.uid === state.selectedUid);
+          if (stItem) {
+            stItem.rot = (stItem.rot + 1) % 4;
+            SoundFX.rotate();
+            renderStorageBox();
+            return;
+          }
+        }
+        const item = state.playerItems.find(i => i.uid === state.selectedUid);
+        if (item) {
+          const nextRot = (item.rot + 1) % 4;
+          if (canPlaceItem(item.defId, item.x, item.y, nextRot, item.uid)) {
+            item.rot = nextRot;
+            SoundFX.rotate();
+            renderBackpack();
+          } else {
+            showToast('周圍空間不足，可先拖入儲物箱旋轉後再放回！');
+          }
+        }
+      } else {
+        showToast('請先拖曳道具或點擊選取道具後按 R 旋轉');
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'r' || e.key === 'R') {
+        rotateHeldOrSelected();
+      }
+    });
+
+    document.addEventListener('contextmenu', (e) => {
+      if (state.dragging) {
+        e.preventDefault();
+        rotateHeldOrSelected();
+      }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!state.dragging) return;
+      updateDragGhost(e.clientX, e.clientY);
+
+      // Compute hovered grid cell
+      const gridEl = document.getElementById('player-grid');
+      const rect = gridEl.getBoundingClientRect();
+      const cellW = rect.width / GRID_COLS;
+      const cellH = rect.height / GRID_ROWS;
+
+      const gx = Math.floor((e.clientX - rect.left) / cellW);
+      const gy = Math.floor((e.clientY - rect.top) / cellH);
+
+      if (gx !== state.dragging.hoverX || gy !== state.dragging.hoverY) {
+        state.dragging.hoverX = gx;
+        state.dragging.hoverY = gy;
+        renderBackpack();
+      }
+
+      // Highlight storage box if hovering over it
+      const storageEl = document.getElementById('storage-box');
+      if (storageEl) {
+        const sRect = storageEl.getBoundingClientRect();
+        const overStorage = e.clientX >= sRect.left && e.clientX <= sRect.right &&
+                            e.clientY >= sRect.top && e.clientY <= sRect.bottom;
+        storageEl.classList.toggle('storage-hover-active', overStorage);
+      }
+    });
+
+    document.addEventListener('mouseup', (e) => {
+      if (!state.dragging) return;
+      const drag = state.dragging;
+      const ghost = document.getElementById('drag-ghost');
+      ghost.classList.add('hidden');
+
+      const storageEl = document.getElementById('storage-box');
+      if (storageEl) storageEl.classList.remove('storage-hover-active');
+
+      // 1. Check if dropped on Sell Zone
+      const sellRect = document.getElementById('sell-zone').getBoundingClientRect();
+      if (
+        e.clientX >= sellRect.left && e.clientX <= sellRect.right &&
+        e.clientY >= sellRect.top && e.clientY <= sellRect.bottom
+      ) {
+        state.dragging = null;
+        sellItemByUid(drag.uid);
+        return;
+      }
+
+      // 2. Check if dropped on Storage / Staging Box
+      if (storageEl) {
+        const sRect = storageEl.getBoundingClientRect();
+        if (
+          e.clientX >= sRect.left && e.clientX <= sRect.right &&
+          e.clientY >= sRect.top && e.clientY <= sRect.bottom
+        ) {
+          if (drag.source === 'backpack') {
+            const idx = state.playerItems.findIndex(i => i.uid === drag.uid);
+            if (idx !== -1) {
+              state.playerItems.splice(idx, 1);
+              state.storageItems.push({
+                uid: drag.uid,
+                defId: drag.defId,
+                rot: drag.rot
+              });
+              state.selectedUid = drag.uid;
+              state.selectedLocation = 'storage';
+              SoundFX.place();
+            }
+          } else if (drag.source === 'storage') {
+            const stItem = state.storageItems.find(i => i.uid === drag.uid);
+            if (stItem) {
+              stItem.rot = drag.rot;
+              SoundFX.place();
+            }
+          }
+          state.dragging = null;
+          renderAll();
+          return;
+        }
+      }
+
+      // 3. Try placing onto Backpack Grid at hoverX, hoverY
+      if (canPlaceItem(drag.defId, drag.hoverX, drag.hoverY, drag.rot, drag.uid)) {
+        if (drag.source === 'backpack') {
+          const item = state.playerItems.find(i => i.uid === drag.uid);
+          if (item) {
+            item.x = drag.hoverX;
+            item.y = drag.hoverY;
+            item.rot = drag.rot;
+            SoundFX.place();
+          }
+        } else if (drag.source === 'storage') {
+          const stIdx = state.storageItems.findIndex(i => i.uid === drag.uid);
+          if (stIdx !== -1) {
+            state.storageItems.splice(stIdx, 1);
+            state.playerItems.push({
+              uid: drag.uid,
+              defId: drag.defId,
+              x: drag.hoverX,
+              y: drag.hoverY,
+              rot: drag.rot,
+              cd: 0,
+              consumed: false
+            });
+            state.selectedUid = drag.uid;
+            state.selectedLocation = 'backpack';
+            SoundFX.place();
+          }
+        }
+      } else {
+        // Revert to original location & orientation
+        if (drag.source === 'backpack') {
+          const item = state.playerItems.find(i => i.uid === drag.uid);
+          if (item) {
+            item.x = drag.origX;
+            item.y = drag.origY;
+            item.rot = drag.origRot;
+          }
+        } else if (drag.source === 'storage') {
+          const stItem = state.storageItems.find(i => i.uid === drag.uid);
+          if (stItem) {
+            stItem.rot = drag.origRot;
+          }
+        }
+      }
+
+      state.dragging = null;
+      renderAll();
+    });
+
+    function handleSellDrop() {
+      // Handled in document mouseup
+    }
+
+    function updateDragGhost(clientX, clientY) {
+      const drag = state.dragging;
+      if (!drag) return;
+      const def = ITEM_DB[drag.defId];
+      const ghost = document.getElementById('drag-ghost');
+      ghost.classList.remove('hidden');
+      ghost.style.left = `${clientX - 24}px`;
+      ghost.style.top = `${clientY - 24}px`;
+      ghost.innerHTML = `
+        <div class="px-3 py-2 rounded-xl ${RARITY_INFO[def.rarity].cls} text-2xl shadow-2xl flex items-center gap-1">
+          <span>${def.icon}</span>
+          <span class="text-xs font-bold text-white">${def.name}</span>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 10. REAL-TIME AUTO-BATTLER ENGINE
+    // =========================================================================
+    function getPlayerMaxStats() {
+      let maxHp = 45 + state.round * 8;
+      let maxStam = 5.0;
+
+      // Count stamina sack cells (each sack is 2 cells -> +1.5 max stam per sack)
+      let stamCells = 0;
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          if (state.gridSlots[y][x] === 'stamina') stamCells++;
+        }
+      }
+      maxStam += (stamCells / 2) * 1.5;
+      return { maxHp, maxStam };
+    }
+
+    function startBattlePhase() {
+      if (state.phase !== 'prep') return;
+      if (state.playerItems.length === 0) {
+        showToast(state.storageItems.length > 0
+          ? '你的裝備都在儲物箱裡！請先把武器/道具拖進上方背包再開戰。'
+          : '你的背包裡還沒有任何道具！請先購買裝備。');
+        return;
+      }
+
+      if (state.storageItems.length > 0) {
+        showToast(`提醒：儲物箱內還有 ${state.storageItems.length} 件道具未帶上場`);
+      }
+
+      state.phase = 'battle';
+      state.dragging = null;
+      hideTooltip();
+
+      // Switch UI views
+      document.getElementById('right-prep-view').classList.add('hidden');
+      document.getElementById('right-battle-view').classList.remove('hidden');
+      document.getElementById('right-battle-view').classList.add('flex');
+      document.getElementById('prep-controls').classList.add('hidden');
+      document.getElementById('storage-section').classList.add('hidden');
+      document.getElementById('btn-start-battle').classList.add('hidden');
+      document.getElementById('btn-speed').classList.remove('hidden');
+      document.getElementById('sell-zone').classList.add('opacity-30', 'pointer-events-none');
+      document.getElementById('phase-hint').textContent = '自動戰鬥進行中！觀察冷卻條與星位連鎖觸發！';
+
+      const oppTemplate = OPPONENT_BUILDS[Math.min(state.round - 1, OPPONENT_BUILDS.length - 1)];
+      document.getElementById('enemy-name-title').textContent = oppTemplate.name;
+
+      // Clone player & enemy items for combat simulation
+      const pStats = getPlayerMaxStats();
+      const pItems = state.playerItems.map(it => ({
+        ...it,
+        cd: 0,
+        consumed: false
+      }));
+      const eItems = oppTemplate.items.map((it, idx) => ({
+        uid: 9000 + idx,
+        defId: it.defId,
+        x: it.x,
+        y: it.y,
+        rot: it.rot,
+        cd: 0,
+        consumed: false
+      }));
+
+      computeBackpackSynergies(pItems, state.gridSlots);
+      computeBackpackSynergies(eItems, null);
+
+      state.combat = {
+        elapsed: 0,
+        tickAccum2s: 0,
+        fatigueDmg: 0,
+        logs: [],
+        player: {
+          side: 'player',
+          name: '我方',
+          hp: pStats.maxHp,
+          maxHp: pStats.maxHp,
+          block: 0,
+          stam: pStats.maxStam,
+          maxStam: pStats.maxStam,
+          poison: 0,
+          regen: 0,
+          thorns: 0,
+          luck: 0,
+          mana: 0,
+          vamp: 0,
+          items: pItems,
+          dmgDealt: 0,
+          healDone: 0
+        },
+        enemy: {
+          side: 'enemy',
+          name: oppTemplate.name,
+          hp: oppTemplate.maxHp,
+          maxHp: oppTemplate.maxHp,
+          block: 0,
+          stam: 5.5 + state.round * 0.2,
+          maxStam: 5.5 + state.round * 0.2,
+          poison: 0,
+          regen: 0,
+          thorns: 0,
+          luck: 0,
+          mana: 0,
+          vamp: 0,
+          items: eItems,
+          dmgDealt: 0,
+          healDone: 0
+        }
+      };
+
+      // Apply Start-of-Battle effects
+      applyStartOfBattlePassives(state.combat.player);
+      applyStartOfBattlePassives(state.combat.enemy);
+
+      renderBattleEnemyGrid();
+      renderBackpack();
+      updateBattleBarsUI();
+
+      addCombatLog(`⚔️ 第 ${state.round} 回合戰鬥開始！對手：${oppTemplate.name}`, 'text-amber-300 font-bold');
+
+      // Start 50ms combat loop
+      let lastTime = performance.now();
+      state.combatTimerId = setInterval(() => {
+        const now = performance.now();
+        const rawDt = (now - lastTime) / 1000;
+        lastTime = now;
+        const dt = Math.min(rawDt, 0.1) * state.battleSpeed;
+        stepCombat(dt);
+      }, 50);
+    }
+
+    function applyStartOfBattlePassives(fighter) {
+      fighter.items.forEach(it => {
+        const def = ITEM_DB[it.defId];
+        if (def.startBlock) {
+          fighter.block += def.startBlock + (it.bonusBlock || 0);
+        }
+        if (def.id === 'leather_armor') {
+          fighter.regen += 1;
+        }
+        if (def.id === 'spiked_shield') {
+          fighter.block += 8;
+          fighter.thorns += def.startThorns;
+        }
+        if (def.startLuck) {
+          fighter.luck += def.startLuck + (it.bonusLuck || 0);
+        }
+        if (it.bonusVamp) {
+          fighter.vamp += it.bonusVamp;
+        }
+      });
+    }
+
+    function stepCombat(dt) {
+      const c = state.combat;
+      if (!c || state.phase !== 'battle') return;
+
+      c.elapsed += dt;
+      c.tickAccum2s += dt;
+      document.getElementById('combat-timer').textContent = `${c.elapsed.toFixed(1)}s`;
+
+      // Regenerate Stamina naturally (1.0 per second)
+      [c.player, c.enemy].forEach(f => {
+        f.stam = Math.min(f.maxStam, f.stam + 1.0 * dt);
+      });
+
+      // Every 2.0 seconds: Trigger Poison, Regeneration & Sudden Death Fatigue (after 25s)
+      if (c.tickAccum2s >= 2.0) {
+        c.tickAccum2s -= 2.0;
+
+        [c.player, c.enemy].forEach(f => {
+          if (f.regen > 0) {
+            healFighter(f, f.regen, '再生');
+          }
+          if (f.poison > 0) {
+            // Poison bypasses block!
+            f.hp = Math.max(0, f.hp - f.poison);
+            spawnFloatingNumber(f.side, `-${f.poison} ☠️`, '#a855f7');
+            addCombatLog(`${f.name} 受到 ${f.poison} 點劇毒傷害`, 'text-purple-400');
+          }
+        });
+
+        // Overtime fatigue after 24s so battles always conclude decisively
+        if (c.elapsed >= 24) {
+          c.fatigueDmg += 4;
+          c.player.hp = Math.max(0, c.player.hp - c.fatigueDmg);
+          c.enemy.hp = Math.max(0, c.enemy.hp - c.fatigueDmg);
+          addCombatLog(`🔥 疲勞加時！雙方受到 ${c.fatigueDmg} 點烈焰傷害`, 'text-orange-400');
+        }
+      }
+
+      // Advance item cooldowns & check triggers
+      processFighterItems(c.player, c.enemy, dt);
+      processFighterItems(c.enemy, c.player, dt);
+
+      updateBattleBarsUI();
+      updateItemCooldownVisuals();
+
+      // Check victory / defeat
+      if (c.player.hp <= 0 || c.enemy.hp <= 0) {
+        clearInterval(state.combatTimerId);
+        state.combatTimerId = null;
+        const playerWon = c.enemy.hp <= 0 && c.player.hp > 0;
+        setTimeout(() => finishBattle(playerWon), 550);
+      }
+    }
+
+    function processFighterItems(attacker, defender, dt) {
+      attacker.items.forEach(it => {
+        if (it.consumed) return;
+        const def = ITEM_DB[it.defId];
+
+        // Check consumable triggers
+        if (def.consumable) {
+          if (def.id === 'health_potion' && attacker.hp < attacker.maxHp * 0.5) {
+            triggerConsumable(attacker, defender, it);
+          } else if (def.id === 'poison_flask' && state.combat.elapsed >= 1.5) {
+            triggerConsumable(attacker, defender, it);
+          }
+          return;
+        }
+
+        if (!def.cooldown) return;
+        const effectiveCd = def.cooldown / (it.speedMult || 1.0);
+        it.cd += dt;
+
+        if (it.cd >= effectiveCd) {
+          // Check stamina cost for weapons
+          if (def.staminaCost && attacker.stam < def.staminaCost) {
+            it.cd = effectiveCd; // Ready, waiting for stamina
+            return;
+          }
+          it.cd -= effectiveCd;
+          if (def.staminaCost) {
+            attacker.stam = Math.max(0, attacker.stam - def.staminaCost);
+          }
+          triggerActiveItem(attacker, defender, it);
+        }
+      });
+    }
+
+    function triggerConsumable(attacker, defender, it, bonusChain = false) {
+      if (it.consumed) return;
+      it.consumed = true;
+      const def = ITEM_DB[it.defId];
+      pulseItemElement(attacker.side, it.uid);
+
+      if (def.id === 'health_potion') {
+        SoundFX.heal();
+        healFighter(attacker, def.healAmount, def.name);
+        attacker.regen += def.regenGain;
+        addCombatLog(`${attacker.name} 飲用【${def.name}】，回復 ${def.healAmount} 生命並獲得 ${def.regenGain} 再生！`, 'text-emerald-300');
+      } else if (def.id === 'poison_flask') {
+        SoundFX.poison();
+        const totalPoison = def.poisonInflict + (bonusChain ? 2 : 0);
+        defender.poison += totalPoison;
+        spawnProjectile(attacker.side, defender.side, '⚗️');
+        spawnFloatingNumber(defender.side, `+${totalPoison} 劇毒`, '#c084fc');
+        addCombatLog(`${attacker.name} 投擲【${def.name}】，對 ${defender.name} 施加 ${totalPoison} 層劇毒！`, 'text-purple-300');
+      }
+
+      // Trigger chained potion below if connected
+      if (it.linkedPotionUids && it.linkedPotionUids.length > 0) {
+        it.linkedPotionUids.forEach(targetUid => {
+          const linked = attacker.items.find(x => x.uid === targetUid && !x.consumed);
+          if (linked) {
+            triggerConsumable(attacker, defender, linked, true);
+          }
+        });
+      }
+    }
+
+    function triggerActiveItem(attacker, defender, it) {
+      const def = ITEM_DB[it.defId];
+      pulseItemElement(attacker.side, it.uid);
+
+      // WEAPON ATTACK
+      if (def.type === 'weapon') {
+        let baseDmg = Math.floor(Math.random() * (def.dmgMax - def.dmgMin + 1)) + def.dmgMin;
+        baseDmg += (it.bonusDmg || 0);
+
+        // Staff of Sparks mana burst
+        if (def.id === 'staff_of_sparks' && attacker.mana >= 3) {
+          attacker.mana -= 3;
+          baseDmg *= 2;
+          addCombatLog(`⚡ ${attacker.name} 消耗 3 魔力使【雷鳴法杖】傷害翻倍！`, 'text-sky-300');
+        }
+
+        // Crit check from Luck + item bonusCrit
+        const critChance = Math.min(0.75, (attacker.luck * 0.05) + (it.bonusCrit || 0));
+        const isCrit = Math.random() < critChance;
+        if (isCrit) {
+          baseDmg = Math.round(baseDmg * 1.6);
+        }
+
+        // Check defender shields!
+        let blocked = 0;
+        defender.items.forEach(dit => {
+          const ddef = ITEM_DB[dit.defId];
+          if (ddef.blockChance && Math.random() < ddef.blockChance) {
+            blocked += ddef.blockAmount;
+            if (ddef.stamDrain) {
+              attacker.stam = Math.max(0, attacker.stam - ddef.stamDrain);
+            }
+            pulseItemElement(defender.side, dit.uid);
+          }
+        });
+
+        if (blocked > 0) {
+          SoundFX.block();
+          defender.block += blocked;
+          spawnFloatingNumber(defender.side, `格擋 +${blocked} 🛡️`, '#38bdf8');
+        }
+
+        // Apply damage to defender's Block first, then HP
+        let remaining = baseDmg;
+        if (defender.block > 0) {
+          const absorbed = Math.min(defender.block, remaining);
+          defender.block -= absorbed;
+          remaining -= absorbed;
+        }
+        defender.hp = Math.max(0, defender.hp - remaining);
+        attacker.dmgDealt += baseDmg;
+
+        SoundFX.slash();
+        spawnProjectile(attacker.side, defender.side, def.icon);
+        spawnFloatingNumber(defender.side, isCrit ? `💥 -${baseDmg}!` : `-${baseDmg}`, isCrit ? '#facc15' : '#f87171');
+        addCombatLog(`${attacker.name} 的【${def.name}】造成 ${baseDmg} 點${isCrit ? '暴擊' : ''}傷害`, attacker.side === 'player' ? 'text-amber-200' : 'text-rose-300');
+
+        // Poison application
+        if (def.poisonApply || it.bonusPoison) {
+          const pAmt = (def.poisonApply || 0) + (it.bonusPoison || 0);
+          defender.poison += pAmt;
+          spawnFloatingNumber(defender.side, `+${pAmt} ☠️`, '#c084fc');
+        }
+
+        // Vampirism / Lifesteal healing
+        if (def.id === 'vampiric_blade' && attacker.vamp > 0) {
+          healFighter(attacker, attacker.vamp * 2, '吸血');
+        }
+        if (it.lifestealOnHit > 0) {
+          healFighter(attacker, it.lifestealOnHit, '荊棘冠');
+        }
+
+        // Defender Thorns reflection (melee)
+        if (defender.thorns > 0 && def.category.includes('近戰')) {
+          attacker.hp = Math.max(0, attacker.hp - defender.thorns);
+          spawnFloatingNumber(attacker.side, `-${defender.thorns} 🦔`, '#fb923c');
+        }
+      }
+
+      // FOOD / ACCESSORY EFFECTS
+      if (def.healAmount) {
+        SoundFX.heal();
+        healFighter(attacker, def.healAmount, def.name);
+      }
+      if (def.stamRestore) {
+        attacker.stam = Math.min(attacker.maxStam, attacker.stam + def.stamRestore);
+      }
+      if (def.manaGain) {
+        attacker.mana += def.manaGain;
+        if (it.bonusLuck) attacker.luck += it.bonusLuck;
+        spawnFloatingNumber(attacker.side, `+${def.manaGain} 🔮`, '#60a5fa');
+      }
+      if (def.blockGain) {
+        SoundFX.block();
+        attacker.block += def.blockGain;
+        spawnFloatingNumber(attacker.side, `+${def.blockGain} 🛡️`, '#38bdf8');
+      }
+      if (def.cleansePoison && attacker.poison > 0) {
+        attacker.poison = Math.max(0, attacker.poison - def.cleansePoison);
+      }
+      if (def.id === 'crown_of_thorns') {
+        attacker.block += 4;
+        attacker.regen += 1;
+        attacker.luck += 1;
+        spawnFloatingNumber(attacker.side, '+4🛡️ +1🌿', '#facc15');
+      }
+    }
+
+    function healFighter(fighter, amount, sourceName) {
+      const before = fighter.hp;
+      fighter.hp = Math.min(fighter.maxHp, fighter.hp + amount);
+      const actual = fighter.hp - before;
+      fighter.healDone += amount;
+      if (actual > 0) {
+        spawnFloatingNumber(fighter.side, `+${actual} ❤️`, '#4ade80');
+      }
+    }
+
+    function toggleBattleSpeed() {
+      state.battleSpeed = state.battleSpeed === 1 ? 2 : 1;
+      document.getElementById('btn-speed').textContent = `⏩ 速度: ${state.battleSpeed}x`;
+    }
+
+    function finishBattle(playerWon) {
+      const c = state.combat;
+      if (playerWon) {
+        SoundFX.win();
+        state.wins += 1;
+      } else {
+        SoundFX.lose();
+        state.hearts -= 1;
+      }
+
+      renderHeader();
+
+      const isRunOver = state.hearts <= 0 || state.round >= state.maxRounds;
+      const goldReward = 8 + Math.min(5, state.round);
+
+      const modal = document.getElementById('game-modal');
+      const content = document.getElementById('modal-content');
+      modal.classList.remove('hidden');
+
+      content.innerHTML = `
+        <div class="text-center">
+          <div class="text-5xl mb-2">${playerWon ? '🏆' : '💔'}</div>
+          <h2 class="font-fantasy text-2xl font-black ${playerWon ? 'text-amber-300' : 'text-rose-400'} mb-1">
+            ${playerWon ? '回合勝利！' : '回合戰敗！'}
+          </h2>
+          <p class="text-xs text-stone-300 mb-4">
+            ${playerWon
+              ? `你擊敗了「${c.enemy.name}」！獲得 +${goldReward} 🪙 準備下一輪。`
+              : `不敵「${c.enemy.name}」，損失 1 顆愛心（剩餘 ${state.hearts} ❤️），獲得 +${goldReward} 🪙 重整旗鼓！`}
+          </p>
+
+          <div class="grid grid-cols-2 gap-3 bg-stone-950/80 border border-stone-700 rounded-xl p-3 text-xs mb-5">
+            <div class="text-left space-y-1 border-r border-stone-800 pr-2">
+              <div class="font-bold text-amber-300">我方戰鬥統計</div>
+              <div>總造成傷害：<span class="font-black text-white">${c.player.dmgDealt}</span></div>
+              <div>總回復生命：<span class="font-black text-emerald-400">${c.player.healDone}</span></div>
+              <div>剩餘生命：<span class="font-black text-red-400">${c.player.hp}</span></div>
+            </div>
+            <div class="text-left space-y-1 pl-2">
+              <div class="font-bold text-rose-400">敵方戰鬥統計</div>
+              <div>總造成傷害：<span class="font-black text-white">${c.enemy.dmgDealt}</span></div>
+              <div>總回復生命：<span class="font-black text-emerald-400">${c.enemy.healDone}</span></div>
+              <div>剩餘生命：<span class="font-black text-red-400">${c.enemy.hp}</span></div>
+            </div>
+          </div>
+
+          ${isRunOver ? `
+            <div class="bg-amber-950/40 border border-amber-500/50 rounded-xl p-3 mb-4">
+              <div class="font-black text-base text-amber-300">
+                ${state.hearts > 0 ? '🎉 恭喜通關全部 10 回合！' : '💀 生命耗盡，本局結束！'}
+              </div>
+              <div class="text-xs text-stone-200 mt-1">最終成績：第 ${state.round} 回合 • 總勝場 ${state.wins} 勝</div>
+            </div>
+            <button onclick="closeModalAndRestart()" class="btn-fantasy w-full py-3 rounded-xl font-black text-white text-base">
+              🔄 再來一局！
+            </button>
+          ` : `
+            <button onclick="proceedToNextRound(${goldReward})" class="btn-fantasy w-full py-3 rounded-xl font-black text-white text-base">
+              ➡️ 進入第 ${state.round + 1} 回合商店 (+${goldReward} 🪙)
+            </button>
+          `}
+        </div>
+      `;
+    }
+
+    function proceedToNextRound(goldReward) {
+      document.getElementById('game-modal').classList.add('hidden');
+      state.round += 1;
+      state.gold += goldReward;
+      state.phase = 'prep';
+      state.combat = null;
+
+      // Reset UI back to Prep
+      document.getElementById('right-battle-view').classList.add('hidden');
+      document.getElementById('right-battle-view').classList.remove('flex');
+      document.getElementById('right-prep-view').classList.remove('hidden');
+      document.getElementById('prep-controls').classList.remove('hidden');
+      document.getElementById('storage-section').classList.remove('hidden');
+      document.getElementById('btn-start-battle').classList.remove('hidden');
+      document.getElementById('btn-speed').classList.add('hidden');
+      document.getElementById('sell-zone').classList.remove('opacity-30', 'pointer-events-none');
+      document.getElementById('phase-hint').innerHTML = '拖曳道具放入背包或儲物箱，按 <kbd class="px-1.5 py-0.5 bg-stone-800 rounded border border-stone-600 text-amber-300">R</kbd> 或右鍵旋轉';
+
+      generateShopOffers(false);
+      renderAll();
+    }
+
+    function closeModalAndRestart() {
+      document.getElementById('game-modal').classList.add('hidden');
+      document.getElementById('right-battle-view').classList.add('hidden');
+      document.getElementById('right-prep-view').classList.remove('hidden');
+      document.getElementById('prep-controls').classList.remove('hidden');
+      document.getElementById('storage-section').classList.remove('hidden');
+      document.getElementById('btn-start-battle').classList.remove('hidden');
+      document.getElementById('btn-speed').classList.add('hidden');
+      document.getElementById('sell-zone').classList.remove('opacity-30', 'pointer-events-none');
+      initGame();
+    }
+
+    // =========================================================================
+    // 11. UI RENDERING FUNCTIONS
+    // =========================================================================
+    function renderHeader() {
+      document.getElementById('ui-round').textContent = `${state.round} / ${state.maxRounds}`;
+      document.getElementById('ui-gold').textContent = state.gold;
+      document.getElementById('ui-wins').textContent = state.wins;
+
+      const fullHearts = '❤️'.repeat(Math.max(0, state.hearts));
+      const emptyHearts = '🖤'.repeat(Math.max(0, 5 - state.hearts));
+      document.getElementById('ui-hearts').textContent = fullHearts + emptyHearts;
+
+      const rerollBtn = document.getElementById('btn-reroll');
+      if (rerollBtn) {
+        rerollBtn.disabled = state.gold < 1 || state.phase !== 'prep';
+      }
+    }
+
+    function renderBackpack() {
+      const gridEl = document.getElementById('player-grid');
+      const itemsLayer = document.getElementById('player-items-layer');
+      const svgLayer = document.getElementById('player-synergy-svg');
+      const synergySummary = document.getElementById('active-synergy-summary');
+
+      const activeItems = (state.phase === 'battle' && state.combat)
+        ? state.combat.player.items
+        : state.playerItems;
+
+      const links = computeBackpackSynergies(activeItems, state.gridSlots);
+
+      // Compute drag preview cells & validity
+      let previewCells = [];
+      let previewValid = false;
+      let previewStars = [];
+
+      if (state.dragging && state.phase === 'prep') {
+        const d = state.dragging;
+        if (d.hoverX >= 0 && d.hoverX < GRID_COLS && d.hoverY >= 0 && d.hoverY < GRID_ROWS) {
+          previewCells = getTransformedCells(d.defId, d.hoverX, d.hoverY, d.rot);
+          previewValid = canPlaceItem(d.defId, d.hoverX, d.hoverY, d.rot, d.uid);
+          previewStars = getTransformedStars(d.defId, d.hoverX, d.hoverY, d.rot);
+        }
+      } else if (state.selectedUid && state.selectedLocation === 'backpack' && state.phase === 'prep') {
+        const sel = state.playerItems.find(i => i.uid === state.selectedUid);
+        if (sel) {
+          previewStars = getTransformedStars(sel.defId, sel.x, sel.y, sel.rot);
+        }
+      }
+
+      // Render 7x5 cells
+      let cellsHtml = '';
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          const slotType = state.gridSlots[y][x];
+          let cls = 'grid-cell ';
+          if (slotType === null) cls += 'cell-locked';
+          else if (slotType === 'fanny') cls += 'cell-bag-fanny';
+          else if (slotType === 'stamina') cls += 'cell-bag-stamina';
+          else cls += 'cell-unlocked';
+
+          const isPreview = previewCells.some(c => c.x === x && c.y === y);
+          if (isPreview) {
+            cls += previewValid ? ' cell-valid-drop' : ' cell-invalid-drop';
+          }
+
+          const isStar = previewStars.some(s => s.x === x && s.y === y);
+          const hasTargetItem = activeItems.some(it =>
+            (!state.dragging || it.uid !== state.dragging.uid) &&
+            (it._cells || []).some(c => c.x === x && c.y === y)
+          );
+
+          cellsHtml += `
+            <div class="${cls}" data-gx="${x}" data-gy="${y}">
+              ${isStar ? `<div class="star-highlight ${hasTargetItem ? 'active-synergy' : ''}"><span class="text-xs">⭐</span></div>` : ''}
+            </div>
+          `;
+        }
+      }
+      gridEl.innerHTML = cellsHtml;
+
+      const firstCell = gridEl.querySelector('.grid-cell');
+      const cellSize = firstCell ? firstCell.offsetWidth : 52;
+      const gap = 6;
+
+      itemsLayer.innerHTML = '';
+      svgLayer.innerHTML = '';
+
+      activeItems.forEach(it => {
+        if (state.dragging && state.dragging.uid === it.uid) return;
+        const def = ITEM_DB[it.defId];
+        const cells = getTransformedCells(it.defId, it.x, it.y, it.rot);
+        const box = getBoundingBox(cells);
+
+        const left = box.minX * (cellSize + gap);
+        const top = box.minY * (cellSize + gap);
+        const width = box.w * cellSize + (box.w - 1) * gap;
+        const height = box.h * cellSize + (box.h - 1) * gap;
+
+        const isSelected = state.selectedUid === it.uid && state.selectedLocation === 'backpack' && state.phase === 'prep';
+        const hasSynergy = it.activeStarLabels && it.activeStarLabels.length > 0;
+
+        const itemDiv = document.createElement('div');
+        itemDiv.id = `p-item-${it.uid}`;
+        itemDiv.className = `placed-item pointer-events-auto ${RARITY_INFO[def.rarity].cls} ${isSelected ? 'ring-2 ring-amber-300' : ''}`;
+        itemDiv.style.left = `${left}px`;
+        itemDiv.style.top = `${top}px`;
+        itemDiv.style.width = `${width}px`;
+        itemDiv.style.height = `${height}px`;
+
+        itemDiv.innerHTML = `
+          <span class="text-2xl sm:text-3xl drop-shadow pointer-events-none">${def.icon}</span>
+          ${hasSynergy ? `<span class="absolute top-0.5 right-1 text-[10px] text-yellow-300 drop-shadow pointer-events-none">⭐</span>` : ''}
+          ${state.phase === 'battle' && def.cooldown ? `
+            <div class="cd-bar absolute bottom-0 left-0 right-0 h-1.5 bg-black/60 rounded-b-lg overflow-hidden pointer-events-none">
+              <div class="cd-fill h-full bg-amber-400 transition-all duration-75" style="width: 0%"></div>
+            </div>
+          ` : ''}
+        `;
+
+        itemDiv.addEventListener('mousedown', (e) => startDragFromBackpack(it.uid, e));
+        itemDiv.addEventListener('mouseenter', (e) => {
+          showTooltip(it, e);
+          if (state.phase === 'prep' && !state.dragging && state.selectedUid !== it.uid) {
+            state.selectedUid = it.uid;
+            state.selectedLocation = 'backpack';
+          }
+        });
+        itemDiv.addEventListener('mouseleave', hideTooltip);
+        itemDiv.addEventListener('mousemove', moveTooltip);
+
+        itemsLayer.appendChild(itemDiv);
+      });
+
+      drawSynergyLinksSVG(svgLayer, links, cellSize, gap);
+
+      // Update active synergy summary badges
+      const activeLabels = [];
+      activeItems.forEach(it => {
+        if (it.activeStarLabels && it.activeStarLabels.length > 0) {
+          const def = ITEM_DB[it.defId];
+          activeLabels.push(`<span class="px-2 py-0.5 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-200">⭐ ${def.name}: ${it.activeStarLabels.join(', ')}</span>`);
+        }
+      });
+      synergySummary.innerHTML = activeLabels.length > 0
+        ? activeLabels.join('')
+        : '<span class="text-stone-400">提示：將道具擺放在星位（⭐）相鄰格位可觸發連鎖加成！</span>';
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderBackpack();
+      renderStorageBox();
+      renderShop();
+      renderScoutPreview();
+      renderCompendium();
+      if (state.phase === 'prep') {
+        const pStats = getPlayerMaxStats();
+        document.getElementById('p-hp-text').textContent = `${pStats.maxHp} / ${pStats.maxHp}`;
+        document.getElementById('p-hp-bar').style.width = '100%';
+        document.getElementById('p-block-text').textContent = '0';
+        document.getElementById('p-block-bar').style.width = '0%';
+        document.getElementById('p-stam-text').textContent = `${pStats.maxStam.toFixed(1)} / ${pStats.maxStam.toFixed(1)}`;
+        document.getElementById('p-stam-bar').style.width = '100%';
+        document.getElementById('p-statuses').innerHTML = '<span class="text-[11px] text-stone-500">備戰階段</span>';
+      }
+    }
+
+    function renderStorageBox() {
+      const boxEl = document.getElementById('storage-box');
+      const badgeEl = document.getElementById('storage-count-badge');
+      if (!boxEl) return;
+
+      badgeEl.textContent = `${state.storageItems.length} 件暫存道具`;
+
+      const visibleItems = state.storageItems.filter(it => !(state.dragging && state.dragging.uid === it.uid));
+
+      if (visibleItems.length === 0) {
+        boxEl.innerHTML = `
+          <div class="w-full py-4 text-center text-xs text-stone-500 pointer-events-none">
+            📦 暫存區目前為空 — 可將背包內的裝備拖下來暫放、旋轉整理，或直接買進這裡再慢慢擺放
+          </div>
+        `;
+        return;
+      }
+
+      boxEl.innerHTML = '';
+      visibleItems.forEach(it => {
+        const def = ITEM_DB[it.defId];
+        const rInfo = RARITY_INFO[def.rarity];
+        const isSelected = state.selectedUid === it.uid && state.selectedLocation === 'storage';
+        const cells = getTransformedCells(it.defId, 0, 0, it.rot);
+        const box = getBoundingBox(cells);
+
+        const card = document.createElement('div');
+        card.className = `cursor-grab rounded-xl px-2.5 py-2 ${rInfo.cls} ${isSelected ? 'ring-2 ring-amber-300' : ''} flex items-center gap-2 transition hover:brightness-110 shadow-md`;
+
+        // Render mini rotated silhouette so player sees current rotation angle clearly
+        let shapeGridHtml = `<div class="grid gap-0.5 bg-black/40 p-1 rounded border border-white/10" style="grid-template-columns: repeat(${box.w}, minmax(0, 1fr));">`;
+        for (let gy = box.minY; gy <= box.maxY; gy++) {
+          for (let gx = box.minX; gx <= box.maxX; gx++) {
+            const filled = cells.some(c => c.x === gx && c.y === gy);
+            shapeGridHtml += `<span class="w-2 h-2 rounded-[2px] ${filled ? 'bg-amber-300' : 'bg-transparent'}"></span>`;
+          }
+        }
+        shapeGridHtml += '</div>';
+
+        card.innerHTML = `
+          <span class="text-2xl drop-shadow pointer-events-none">${def.icon}</span>
+          <div class="pointer-events-none">
+            <div class="text-xs font-black text-white leading-tight">${def.name}</div>
+            <div class="text-[10px] text-amber-200/80">${box.w}×${box.h} 格</div>
+          </div>
+          <div class="pointer-events-none ml-0.5">${shapeGridHtml}</div>
+        `;
+
+        card.addEventListener('mousedown', (e) => startDragFromStorage(it.uid, e));
+        card.addEventListener('mouseenter', (e) => showTooltip(it, e));
+        card.addEventListener('mouseleave', hideTooltip);
+        card.addEventListener('mousemove', moveTooltip);
+
+        boxEl.appendChild(card);
+      });
+    }
+
+    function drawSynergyLinksSVG(svgEl, links, cellSize, gap) {
+      const offset = 12; // matches wrapper padding
+      links.forEach(({ from, to }) => {
+        const fromBox = getBoundingBox(from._cells);
+        const toBox = getBoundingBox(to._cells);
+        const x1 = offset + (fromBox.minX + fromBox.w / 2) * (cellSize + gap) - gap / 2;
+        const y1 = offset + (fromBox.minY + fromBox.h / 2) * (cellSize + gap) - gap / 2;
+        const x2 = offset + (toBox.minX + toBox.w / 2) * (cellSize + gap) - gap / 2;
+        const y2 = offset + (toBox.minY + toBox.h / 2) * (cellSize + gap) - gap / 2;
+
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', x1);
+        line.setAttribute('y1', y1);
+        line.setAttribute('x2', x2);
+        line.setAttribute('y2', y2);
+        line.setAttribute('stroke', '#facc15');
+        line.setAttribute('stroke-width', '2.5');
+        line.setAttribute('stroke-dasharray', '4 3');
+        line.setAttribute('opacity', '0.75');
+        svgEl.appendChild(line);
+      });
+    }
+
+    function renderShop() {
+      const container = document.getElementById('shop-items-grid');
+      document.getElementById('shop-rarity-odds').textContent = `第 ${state.round} 回合商店`;
+
+      container.innerHTML = state.shopItems.map(offer => {
+        const def = ITEM_DB[offer.defId];
+        const rInfo = RARITY_INFO[def.rarity];
+        const canAfford = state.gold >= def.cost;
+
+        // Mini polyomino shape preview
+        const miniGrid = renderMiniShapePreview(def);
+
+        return `
+          <div onclick="buyShopItem(${offer.uid})"
+               class="relative rounded-xl p-2.5 border transition cursor-pointer flex items-center justify-between gap-2.5
+               ${offer.bought ? 'opacity-40 pointer-events-none bg-stone-900 border-stone-800' : 'bg-stone-900/90 hover:bg-stone-800/95 border-stone-700 hover:border-amber-400/70'}">
+
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-12 h-12 rounded-xl ${rInfo.cls} flex items-center justify-center text-2xl shrink-0 relative">
+                ${def.icon}
+                ${offer.locked ? '<span class="absolute -top-1.5 -left-1.5 text-xs">🔒</span>' : ''}
+              </div>
+
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-black text-sm text-white truncate">${def.name}</span>
+                  <span class="text-[10px] px-1.5 py-0.2 rounded border ${rInfo.badge}">${rInfo.label}</span>
+                </div>
+                <div class="text-[11px] text-stone-400 truncate">${def.category} ${def.cooldown ? `• ⏱️${def.cooldown}s` : ''} ${def.dmgMin ? `• ⚔️${def.dmgMin}-${def.dmgMax}` : ''}</div>
+                <div class="text-[11px] text-amber-200/85 line-clamp-2 mt-0.5 leading-snug">${def.desc}</div>
+              </div>
+            </div>
+
+            <div class="flex flex-col items-end gap-1.5 shrink-0">
+              <div class="flex items-center gap-1">
+                ${miniGrid}
+                ${def.type !== 'bag' && !offer.bought ? `
+                  <button onclick="buyShopItemToStorage(${offer.uid}, event)" class="p-1 rounded-lg bg-stone-800 hover:bg-amber-900/70 border border-stone-600 text-xs" title="直接買入下方儲物箱暫存">
+                    📦
+                  </button>
+                ` : ''}
+                <button onclick="toggleShopLock(${offer.uid}, event)" class="p-1 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-600 text-xs" title="鎖定保留至下回合">
+                  ${offer.locked ? '🔒' : '🔓'}
+                </button>
+              </div>
+
+              <span class="px-2.5 py-1 rounded-lg font-black text-xs ${offer.bought ? 'bg-stone-700 text-stone-400' : (canAfford ? 'bg-amber-500 text-stone-950 shadow' : 'bg-red-950/80 text-red-300 border border-red-700/60')}">
+                ${offer.bought ? '已購買' : `${def.cost} 🪙 購買`}
+              </span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderMiniShapePreview(def) {
+      // Render a tiny 3x3 grid showing shape + stars
+      let html = '<div class="grid grid-cols-3 gap-0.5 bg-stone-950 p-1 rounded border border-stone-800">';
+      for (let y = -1; y <= 2; y++) {
+        if (y === -1 && !(def.stars || []).some(s => s[1] === -1)) continue;
+        for (let x = 0; x <= 2; x++) {
+          const isBody = def.shape.some(s => s[0] === x && s[1] === y);
+          const isStar = (def.stars || []).some(s => s[0] === x && s[1] === y);
+          html += `<span class="w-1.5 h-1.5 rounded-[1px] ${isBody ? 'bg-amber-400' : (isStar ? 'bg-yellow-300/40 border border-yellow-400' : 'bg-stone-800/50')}"></span>`;
+        }
+      }
+      html += '</div>';
+      return html;
+    }
+
+    function switchRightTab(tab) {
+      state.rightTab = tab;
+      const shopBtn = document.getElementById('tab-shop');
+      const scoutBtn = document.getElementById('tab-scout');
+      const compBtn = document.getElementById('tab-compendium');
+      const shopPanel = document.getElementById('shop-panel');
+      const scoutPanel = document.getElementById('scout-panel');
+      const compPanel = document.getElementById('compendium-panel');
+
+      const activeCls = 'px-3 py-1.5 rounded-xl bg-amber-600 text-white text-xs font-black shadow';
+      const inactiveCls = 'px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold border border-stone-600';
+
+      shopBtn.className = tab === 'shop' ? activeCls : inactiveCls;
+      scoutBtn.className = tab === 'scout' ? 'px-3 py-1.5 rounded-xl bg-rose-600 text-white text-xs font-black shadow' : inactiveCls;
+      compBtn.className = tab === 'compendium' ? 'px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-black shadow' : inactiveCls;
+
+      shopPanel.classList.toggle('hidden', tab !== 'shop');
+
+      scoutPanel.classList.toggle('hidden', tab !== 'scout');
+      scoutPanel.classList.toggle('flex', tab === 'scout');
+
+      compPanel.classList.toggle('hidden', tab !== 'compendium');
+      compPanel.classList.toggle('flex', tab === 'compendium');
+
+      if (tab === 'scout') renderScoutPreview();
+      if (tab === 'compendium') renderCompendium();
+    }
+
+    function openCompendiumQuick() {
+      if (state.phase === 'prep') {
+        switchRightTab('compendium');
+      } else {
+        // During battle, show compendium inside modal so player can still inspect anytime
+        const modal = document.getElementById('game-modal');
+        const content = document.getElementById('modal-content');
+        modal.classList.remove('hidden');
+        const allDefs = Object.values(ITEM_DB);
+        content.innerHTML = `
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="font-fantasy text-lg font-black text-amber-300">📚 全物品圖鑑一覽 (${allDefs.length} 種)</h2>
+              <button onclick="document.getElementById('game-modal').classList.add('hidden')" class="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-xs font-bold text-stone-200">✕ 關閉</button>
+            </div>
+            <div class="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
+              ${allDefs.map(def => buildCompendiumCardHtml(def)).join('')}
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    function setCompendiumFilter(cat) {
+      state.compendiumFilter = cat;
+      document.querySelectorAll('.comp-filter-btn').forEach(btn => {
+        const isMatch = btn.dataset.cat === cat;
+        btn.className = isMatch
+          ? 'comp-filter-btn px-2 py-1 rounded-lg bg-amber-600 text-white text-[11px] font-bold'
+          : 'comp-filter-btn px-2 py-1 rounded-lg bg-stone-800 text-stone-300 text-[11px] font-bold hover:bg-stone-700';
+      });
+      renderCompendium();
+    }
+
+    function buildCompendiumCardHtml(def) {
+      const rInfo = RARITY_INFO[def.rarity];
+      const miniGrid = renderMiniShapePreview(def);
+      const minUnlockRound = def.rarity === 'epic' ? '第 4 回合起' : (def.rarity === 'rare' ? '第 2 回合起' : '第 1 回合起');
+
+      return `
+        <div class="rounded-xl p-2.5 bg-stone-900/90 border border-stone-700/90 flex items-start justify-between gap-2.5">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <div class="w-11 h-11 rounded-xl ${rInfo.cls} flex items-center justify-center text-2xl shrink-0 mt-0.5">
+              ${def.icon}
+            </div>
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="font-black text-sm text-white">${def.name}</span>
+                <span class="text-[10px] px-1.5 py-0.2 rounded border ${rInfo.badge}">${rInfo.label}</span>
+                <span class="text-[11px] font-bold text-amber-400">${def.cost} 🪙</span>
+                <span class="text-[10px] text-stone-400">(${minUnlockRound})</span>
+              </div>
+              <div class="text-[11px] text-stone-400 mt-0.5">
+                ${def.category}
+                ${def.cooldown ? ` • ⏱️ ${def.cooldown}s` : ''}
+                ${def.dmgMin ? ` • ⚔️ ${def.dmgMin}-${def.dmgMax}` : ''}
+                ${def.staminaCost !== undefined ? ` • ⚡ ${def.staminaCost}` : ''}
+              </div>
+              <div class="text-[11px] text-stone-200 mt-1 leading-snug">${def.desc}</div>
+              <div class="text-[11px] text-amber-300 font-medium mt-1">${def.synergyText}</div>
+            </div>
+          </div>
+          <div class="shrink-0 flex flex-col items-center gap-1" title="佔位形狀與星位 (⭐)">
+            ${miniGrid}
+            <span class="text-[9px] text-stone-400">格位/星位</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCompendium() {
+      const listEl = document.getElementById('compendium-items-list');
+      if (!listEl) return;
+
+      const searchInput = document.getElementById('compendium-search');
+      const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+      const allDefs = Object.values(ITEM_DB);
+
+      const totalEl = document.getElementById('compendium-total-count');
+      if (totalEl) totalEl.textContent = allDefs.length;
+
+      const filtered = allDefs.filter(def => {
+        if (state.compendiumFilter === 'weapon' && def.type !== 'weapon') return false;
+        if (state.compendiumFilter === 'defense' && !['shield', 'armor'].includes(def.type)) return false;
+        if (state.compendiumFilter === 'accessory' && def.type !== 'accessory') return false;
+        if (state.compendiumFilter === 'consumable' && !['food', 'potion'].includes(def.type)) return false;
+        if (state.compendiumFilter === 'bag' && def.type !== 'bag') return false;
+
+        if (query) {
+          const hay = `${def.name} ${def.category} ${def.desc} ${def.synergyText}`.toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = `<div class="text-center text-xs text-stone-400 py-8">找不到符合條件的道具</div>`;
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(def => buildCompendiumCardHtml(def)).join('');
+    }
+    
+
+    function renderScoutPreview() {
+      const opp = OPPONENT_BUILDS[Math.min(state.round - 1, OPPONENT_BUILDS.length - 1)];
+      document.getElementById('scout-enemy-name').textContent = opp.name;
+      document.getElementById('scout-enemy-hp').textContent = opp.maxHp;
+      document.getElementById('scout-enemy-stam').textContent = (5.5 + state.round * 0.2).toFixed(1);
+
+      const container = document.getElementById('scout-grid-container');
+      container.innerHTML = opp.items.map(it => {
+        const def = ITEM_DB[it.defId];
+        return `
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 m-1 rounded-xl ${RARITY_INFO[def.rarity].cls} text-xs">
+            <span class="text-lg">${def.icon}</span>
+            <div>
+              <div class="font-bold text-white">${def.name}</div>
+              <div class="text-[10px] text-stone-300">${def.category}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderBattleEnemyGrid() {
+      const gridEl = document.getElementById('enemy-grid');
+      const itemsLayer = document.getElementById('enemy-items-layer');
+      const svgLayer = document.getElementById('enemy-synergy-svg');
+      const eItems = state.combat.enemy.items;
+      const links = computeBackpackSynergies(eItems, null);
+
+      let cellsHtml = '';
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          const unlocked = x >= 1 && x <= 5 && y >= 0 && y <= 3;
+          cellsHtml += `<div class="grid-cell ${unlocked ? 'cell-unlocked' : 'cell-locked'}"></div>`;
+        }
+      }
+      gridEl.innerHTML = cellsHtml;
+
+      const firstCell = gridEl.querySelector('.grid-cell');
+      const cellSize = firstCell ? firstCell.offsetWidth : 44;
+      const gap = 6;
+
+      itemsLayer.innerHTML = '';
+      svgLayer.innerHTML = '';
+
+      eItems.forEach(it => {
+        const def = ITEM_DB[it.defId];
+        const cells = getTransformedCells(it.defId, it.x, it.y, it.rot);
+        const box = getBoundingBox(cells);
+
+        const left = box.minX * (cellSize + gap);
+        const top = box.minY * (cellSize + gap);
+        const width = box.w * cellSize + (box.w - 1) * gap;
+        const height = box.h * cellSize + (box.h - 1) * gap;
+
+        const itemDiv = document.createElement('div');
+        itemDiv.id = `e-item-${it.uid}`;
+        itemDiv.className = `placed-item pointer-events-auto ${RARITY_INFO[def.rarity].cls}`;
+        itemDiv.style.left = `${left}px`;
+        itemDiv.style.top = `${top}px`;
+        itemDiv.style.width = `${width}px`;
+        itemDiv.style.height = `${height}px`;
+
+        itemDiv.innerHTML = `
+          <span class="text-2xl drop-shadow">${def.icon}</span>
+          <div class="cd-bar absolute bottom-0 left-0 right-0 h-1.5 bg-black/60 rounded-b-lg overflow-hidden">
+            <div class="cd-fill h-full bg-rose-400 transition-all duration-75" style="width: 0%"></div>
+          </div>
+        `;
+        itemDiv.addEventListener('mouseenter', (e) => showTooltip(it, e));
+        itemDiv.addEventListener('mouseleave', hideTooltip);
+        itemDiv.addEventListener('mousemove', moveTooltip);
+
+        itemsLayer.appendChild(itemDiv);
+      });
+
+      drawSynergyLinksSVG(svgLayer, links, cellSize, gap);
+    }
+
+    function updateBattleBarsUI() {
+      const c = state.combat;
+      if (!c) return;
+
+      // Player
+      document.getElementById('p-hp-text').textContent = `${Math.ceil(c.player.hp)} / ${c.player.maxHp}`;
+      document.getElementById('p-hp-bar').style.width = `${Math.max(0, (c.player.hp / c.player.maxHp) * 100)}%`;
+      document.getElementById('p-block-text').textContent = Math.ceil(c.player.block);
+      document.getElementById('p-block-bar').style.width = `${Math.min(100, (c.player.block / 40) * 100)}%`;
+      document.getElementById('p-stam-text').textContent = `${c.player.stam.toFixed(1)} / ${c.player.maxStam.toFixed(1)}`;
+      document.getElementById('p-stam-bar').style.width = `${Math.min(100, (c.player.stam / c.player.maxStam) * 100)}%`;
+      document.getElementById('p-statuses').innerHTML = renderStatusBadges(c.player);
+
+      // Enemy
+      document.getElementById('e-hp-text').textContent = `${Math.ceil(c.enemy.hp)} / ${c.enemy.maxHp}`;
+      document.getElementById('e-hp-bar').style.width = `${Math.max(0, (c.enemy.hp / c.enemy.maxHp) * 100)}%`;
+      document.getElementById('e-block-text').textContent = Math.ceil(c.enemy.block);
+      document.getElementById('e-block-bar').style.width = `${Math.min(100, (c.enemy.block / 40) * 100)}%`;
+      document.getElementById('e-stam-text').textContent = `${c.enemy.stam.toFixed(1)} / ${c.enemy.maxStam.toFixed(1)}`;
+      document.getElementById('e-stam-bar').style.width = `${Math.min(100, (c.enemy.stam / c.enemy.maxStam) * 100)}%`;
+      document.getElementById('e-statuses').innerHTML = renderStatusBadges(c.enemy);
+    }
+
+    function renderStatusBadges(f) {
+      const badges = [];
+      if (f.poison > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-purple-950 border border-purple-500 text-purple-300 text-[10px] font-bold">☠️ 劇毒 ${f.poison}</span>`);
+      if (f.regen > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-500 text-emerald-300 text-[10px] font-bold">🌿 再生 ${f.regen}</span>`);
+      if (f.thorns > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-orange-950 border border-orange-500 text-orange-300 text-[10px] font-bold">🦔 荊棘 ${f.thorns}</span>`);
+      if (f.luck > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-yellow-950 border border-yellow-500 text-yellow-300 text-[10px] font-bold">🍀 幸運 ${f.luck}</span>`);
+      if (f.mana > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-sky-950 border border-sky-500 text-sky-300 text-[10px] font-bold">🔮 魔力 ${f.mana}</span>`);
+      if (f.vamp > 0) badges.push(`<span class="px-1.5 py-0.5 rounded bg-rose-950 border border-rose-500 text-rose-300 text-[10px] font-bold">🧛 吸血 ${f.vamp}</span>`);
+      return badges.length > 0 ? badges.join('') : '<span class="text-[11px] text-stone-500">無狀態</span>';
+    }
+
+    function updateItemCooldownVisuals() {
+      if (!state.combat) return;
+      [
+        { prefix: 'p-item-', list: state.combat.player.items },
+        { prefix: 'e-item-', list: state.combat.enemy.items }
+      ].forEach(({ prefix, list }) => {
+        list.forEach(it => {
+          const def = ITEM_DB[it.defId];
+          const el = document.getElementById(`${prefix}${it.uid}`);
+          if (!el) return;
+          if (it.consumed) el.classList.add('opacity-35', 'grayscale');
+          if (!def.cooldown) return;
+          const effCd = def.cooldown / (it.speedMult || 1.0);
+          const pct = Math.min(100, (it.cd / effCd) * 100);
+          const fill = el.querySelector('.cd-fill');
+          if (fill) fill.style.width = `${pct}%`;
+        });
+      });
+    }
+
+    // =========================================================================
+    // 12. VISUAL EFFECTS, TOOLTIPS & MODALS
+    // =========================================================================
+    function pulseItemElement(side, uid) {
+      const id = side === 'player' ? `p-item-${uid}` : `e-item-${uid}`;
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('trigger-pulse');
+      void el.offsetWidth;
+      el.classList.add('trigger-pulse');
+    }
+
+    function spawnFloatingNumber(side, text, color) {
+      const targetEl = document.getElementById(side === 'player' ? 'player-grid-wrapper' : 'enemy-grid-wrapper');
+      if (!targetEl) return;
+      const rect = targetEl.getBoundingClientRect();
+      const div = document.createElement('div');
+      div.className = 'floating-number';
+      div.style.color = color;
+      div.style.left = `${rect.left + rect.width * (0.3 + Math.random() * 0.4)}px`;
+      div.style.top = `${rect.top + rect.height * (0.3 + Math.random() * 0.3)}px`;
+      div.textContent = text;
+      document.body.appendChild(div);
+      setTimeout(() => div.remove(), 1050);
+    }
+
+    function spawnProjectile(fromSide, toSide, icon) {
+      const fromEl = document.getElementById(fromSide === 'player' ? 'player-grid-wrapper' : 'enemy-grid-wrapper');
+      const toEl = document.getElementById(toSide === 'player' ? 'player-grid-wrapper' : 'enemy-grid-wrapper');
+      if (!fromEl || !toEl) return;
+
+      const r1 = fromEl.getBoundingClientRect();
+      const r2 = toEl.getBoundingClientRect();
+
+      const fx = document.createElement('div');
+      fx.className = 'projectile-fx';
+      fx.textContent = icon;
+      fx.style.left = `${r1.left + r1.width / 2}px`;
+      fx.style.top = `${r1.top + r1.height / 2}px`;
+      document.body.appendChild(fx);
+
+      requestAnimationFrame(() => {
+        const dx = (r2.left + r2.width / 2) - (r1.left + r1.width / 2);
+        const dy = (r2.top + r2.height / 2) - (r1.top + r1.height / 2);
+        fx.style.transform = `translate(${dx}px, ${dy}px) scale(1.3)`;
+        fx.style.opacity = '0';
+      });
+
+      setTimeout(() => fx.remove(), 380);
+    }
+
+    function addCombatLog(msg, colorClass = 'text-stone-300') {
+      const logBox = document.getElementById('combat-log');
+      const line = document.createElement('div');
+      line.className = colorClass;
+      line.textContent = `[${state.combat.elapsed.toFixed(1)}s] ${msg}`;
+      logBox.appendChild(line);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function showTooltip(item, e) {
+      const def = ITEM_DB[item.defId];
+      const tt = document.getElementById('item-tooltip');
+      document.getElementById('tt-name').textContent = `${def.icon} ${def.name}`;
+      document.getElementById('tt-rarity').textContent = RARITY_INFO[def.rarity].label;
+      document.getElementById('tt-tags').textContent = `${def.category} • 售價 ${Math.max(1, Math.floor(def.cost / 2))} 🪙`;
+
+      let statsHtml = '';
+      if (def.dmgMin) {
+        const bonus = item.bonusDmg || 0;
+        statsHtml += `<div>⚔️ 傷害：<span class="font-bold text-amber-300">${def.dmgMin + bonus} - ${def.dmgMax + bonus}</span> ${bonus > 0 ? `<span class="text-emerald-400">(+${bonus})</span>` : ''}</div>`;
+      }
+      if (def.cooldown) {
+        const effCd = (def.cooldown / (item.speedMult || 1.0)).toFixed(2);
+        statsHtml += `<div>⏱️ 冷卻：<span class="font-bold text-sky-300">${effCd} 秒</span> ${(item.speedMult || 1) > 1 ? `<span class="text-emerald-400">(加速中)</span>` : ''}</div>`;
+      }
+      if (def.staminaCost) {
+        statsHtml += `<div>⚡ 耐力消耗：<span class="font-bold text-yellow-300">${def.staminaCost}</span></div>`;
+      }
+      document.getElementById('tt-stats').innerHTML = statsHtml || '<div>✨ 被動 / 觸發型道具</div>';
+      document.getElementById('tt-desc').textContent = def.desc;
+
+      const activeSynergies = (item.activeStarLabels && item.activeStarLabels.length > 0)
+        ? `<div class="text-emerald-400 font-bold mt-1">✅ 已啟動連鎖：${item.activeStarLabels.join('、')}</div>`
+        : '';
+      document.getElementById('tt-synergy').innerHTML = `${def.synergyText}${activeSynergies}`;
+
+      tt.classList.remove('hidden');
+      moveTooltip(e);
+    }
+
+    function moveTooltip(e) {
+      const tt = document.getElementById('item-tooltip');
+      const x = Math.min(window.innerWidth - 270, e.clientX + 14);
+      const y = Math.min(window.innerHeight - 220, e.clientY + 14);
+      tt.style.left = `${Math.max(8, x)}px`;
+      tt.style.top = `${Math.max(8, y)}px`;
+    }
+
+    function hideTooltip() {
+      document.getElementById('item-tooltip').classList.add('hidden');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast-msg');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      clearTimeout(el._tid);
+      el._tid = setTimeout(() => el.classList.add('opacity-0'), 2200);
+    }
+
+    function showHelpModal() {
+      const modal = document.getElementById('game-modal');
+      const content = document.getElementById('modal-content');
+      modal.classList.remove('hidden');
+      content.innerHTML = `
+        <div>
+          <h2 class="font-fantasy text-xl font-black text-amber-300 mb-3">📖 《背包戰爭》核心玩法指南</h2>
+          <ul class="space-y-2 text-xs text-stone-200 leading-relaxed mb-4">
+            <li><strong class="text-amber-300">1. 購買與儲物箱暫存：</strong>在右側商店購買裝備，或按 <span class="px-1 bg-stone-800 rounded">📦</span> 直接買進背包下方的<span class="text-amber-200 font-bold">「儲物箱 / 整理暫存區」</span>。背包太擠時可用<span class="text-amber-200 font-bold">「📥 一鍵全收進儲物箱」</span>清空重排！</li>
+            <li><strong class="text-amber-300">2. 拖曳與旋轉 (R)：</strong>在背包與儲物箱之間自由拖曳道具，按 <kbd class="px-1 bg-stone-800 border border-stone-600 rounded">R</kbd> 鍵或點擊「旋轉」可轉動 90 度；拖曳至出售區或對道具按右鍵可半價出售。</li>
+            <li><strong class="text-amber-300">3. 星位連鎖（⭐ 關鍵機制）：</strong>游標移至道具上會顯示周圍的<span class="text-yellow-300 font-bold">黃色星位（⭐）</span>。只要將符合條件的道具放入星位，就會出現金色連線並大幅強化攻擊、冷卻速度或特殊效果！</li>
+            <li><strong class="text-amber-300">4. 耐力管理：</strong>武器揮砍需要消耗<span class="text-yellow-300 font-bold">⚡耐力</span>，若武器太多會導致耐力見底！記得搭配<span class="text-amber-200 font-bold">🍌能量香蕉</span>或<span class="text-amber-200 font-bold">🔪零耗耐匕首</span>。</li>
+          </ul>
+          <button onclick="document.getElementById('game-modal').classList.add('hidden')" class="btn-fantasy w-full py-2.5 rounded-xl font-black text-white text-sm">
+            我瞭解了，開始整理背包！
+          </button>
+        </div>
+      `;
+    }
+
+    // Boot game on load
+    window.addEventListener('DOMContentLoaded', initGame);
+  </script>
+</body>
+</html>
